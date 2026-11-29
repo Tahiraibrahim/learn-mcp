@@ -1,0 +1,22 @@
+# Tool Design Comparison: Bad vs. Good Notes Tools
+
+This document compares the intentionally flawed `do_notes` tool in [`src/bad-tool-example.ts`](./src/bad-tool-example.ts) against the four dedicated tools (`list_notes`, `get_note`, `create_note`, `delete_note`) in [`src/server.ts`](./src/server.ts).
+
+## Side-by-Side Comparison
+
+| Dimension | Bad Design (`do_notes`) | Good Design (`list_notes`, `get_note`, `create_note`, `delete_note`) | Why the Good Version Gets Called Correctly More Often |
+| --- | --- | --- | --- |
+| **Tool naming & granularity** | One vague tool `do_notes` handling add, read, and delete via an `action` string. | Four focused tools, one per action (`list_notes`, `get_note`, `create_note`, `delete_note`), each ≤ 64 chars. | The model scans the tool list once and maps user intent ("save a note", "delete that note") directly to one unambiguous tool with no guesswork about magic `action` strings. |
+| **Descriptions** | Omitted completely. | Clear one-line manpage summary stating what each tool does, what it returns, and what it does *not* do (pointing to sibling tools). | Tool descriptions are prompts. Disambiguating siblings prevents `get_note` from being called with a customer name instead of a note ID, and prevents `list_notes` from being expected to return full bodies. |
+| **Input schema** | Unconstrained `action: z.string()`, optional untyped `data` and `id`, no `.describe()`, no length limits. | Tight `z.strictObject` schemas: required fields, `z.enum` for `category`, regex validation for `id` (`^note_[a-z0-9][a-z0-9-]{3,63}$`), integer bounds on `limit` (`1..50`), length and control-character limits, unknown-key rejection, and `.describe()` on every parameter. | Constraints act as guardrails. The model sees valid categories, expected ID formats, and field limits before making the call, and hallucinated parameter names (like `query` instead of `account`) fail fast instead of being silently ignored. |
+| **Annotations & safety** | None. Read, write, and delete share one tool. | Separate read/write tools with full annotations: `readOnlyHint: true` on `list_notes` / `get_note`, `destructiveHint: true` on `delete_note`, plus `title`, `idempotentHint`, and `openWorldHint`. | Hosts (Claude and ChatGPT) can safely auto-approve read-only lookups while requiring explicit user confirmation before `delete_note`. Combining reads and writes in one tool also fails Anthropic Directory review. |
+| **Output shape** | Bare `"ok"` or `"done"` strings with no IDs and no `outputSchema` / `structuredContent`. | Typed `outputSchema` + `structuredContent` paired with a concise human-readable text summary that includes IDs and counts. | Returning the generated `note.id` lets the model chain follow-up calls (`get_note` or `delete_note`). Returning compact summaries from `list_notes` keeps context windows small. |
+| **Error handling** | Throws opaque exceptions (`new Error("missing")`, `new Error("bad action")`) or silently returns `"done"` when deleting a non-existent ID. | Returns `{ isError: true, content: [...] }` with clear, recoverable next steps (for example, `"Note \"note_...\" was not found. Call list_notes to see existing note IDs."`). | Recoverable tool errors turn dead ends into immediate self-correction instead of stalling the conversation or confusing the user. |
+| **Statefulness** | Uses a module-scoped `Map` in Worker memory. | Persists notes in Cloudflare Workers KV (`NOTES`) with compact KV metadata. | Cloudflare runs multiple Worker isolates across requests and regions. In-memory state vanishes or diverges between calls; KV is shared across every copy of the Worker. |
+
+## Concrete Failure Scenario
+
+Suppose a Stockroom sales rep asks: *"Save a note that Ali at Karachi Foods wants the updated price list on Friday, then show me all pricing notes."*
+
+- **With `do_notes`:** The model has to guess whether `action` is `"create"`, `"save"`, `"add"`, or `"new"`, guesses how to format `data` (plain text vs. JSON), receives `"ok"` without an ID, and has no way to filter by `pricing` because no list/filter action is documented. Even if `"add"` worked, the next request might hit a different Worker isolate whose `inMemoryNotes` map is empty.
+- **With the Step 02 notes toolset:** The model immediately picks `create_note` with `{ title, body, account: "Karachi Foods", category: "pricing" }`, receives the persisted `note_...` ID from Workers KV, and then calls `list_notes` with `{ category: "pricing" }`—which Claude can auto-approve because `readOnlyHint` is `true`.
