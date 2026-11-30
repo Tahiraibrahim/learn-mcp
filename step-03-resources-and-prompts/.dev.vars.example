@@ -1,0 +1,3 @@
+# Step 03 does not require any secrets or environment variables.
+# The NOTES Workers KV namespace is configured in wrangler.jsonc.
+# Copy this file to .dev.vars in later steps when secrets are needed.
