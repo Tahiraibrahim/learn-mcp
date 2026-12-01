@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-04",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // global_fetch_strictly_public blocks outbound fetch() to private/loopback
+  // IPs when resolving Client ID Metadata Documents (CIMD). Node.js APIs are
+  // enabled by default since compatibility_date 2026-08-04.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    // Production Worker origin. For local dev, override BETTER_AUTH_URL=http://localhost:8787 in .dev.vars.
+    "BETTER_AUTH_URL": "https://learn-mcp-step-04.tahiraibrahim.workers.dev"
+  },
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-04-auth",
+      "database_id": "6c93368b-3d07-4b00-ba23-2e582961537b",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "0e3350c5955b4b95af34ac723142dff0"
+    }
+  ]
+}
