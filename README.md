@@ -52,6 +52,16 @@ If you took [Put AI Workers to Work: The CCAO-F Bootcamp](https://github.com/pan
 | Diagnose a failed run | Logs, traces and audit records | 16, 17 |
 | Manage an AI Worker | The tools and data it works through | every step |
 
+## Desired outcomes
+
+The book and all four Panaversity programs share four [desired outcomes](docs/desired-outcomes.md), modelled on Singapore's [Desired Outcomes of Education](https://www.moe.gov.sg/education-in-sg/desired-outcomes). You should finish as **a self-directed learner**, **a confident AI-native professional**, **a builder who contributes** and **a responsible steward of AI**. In this bootcamp, that means you can: build, secure and deploy a multi-tenant MCP server and MCP App that works in Claude and ChatGPT, and deliver it to a client. [Desired outcomes](docs/desired-outcomes.md) shows how this bootcamp builds each one, and where this bootcamp sits among the others.
+
+## Take charge of your own learning
+
+The first desired outcome is the one the others rest on: becoming a **self-directed learner**, someone who takes responsibility for their own learning, and who is curious, reflective and persevering in the lifelong pursuit of learning, driven by passion and purpose. AI tools change every few months, so the skill that lasts is teaching yourself the next one.
+
+In every step you set your own goal, make the AI explain its work instead of just doing it, find answers yourself when you are stuck, and end with three reflection lines in `NOTES.md`: what you learned, what was hard and how you got past it, and what you will learn next on your own. **[Take charge of your own learning](docs/take-charge-of-your-own-learning.md)** shows how, with a prompt for each. Hold yourself to one rule: if you can't explain what you submit, you haven't learned it yet.
+
 ## Required entrepreneurial reading
 
 Every Panaversity bootcamp asks you to read **[Sell the work, not the software](https://agentfactory.panaversity.org/from-skills-to-income/sell-the-work-not-the-software/)**, four short pages in *The AI Agent Factory*, before you graduate. It explains AI-native services firms, which do a business service with AI Workers and sell the finished work instead of software. It shows how they are changing whole industries, and how graduates of the three bootcamps can start one: which service to pick, how to price the result, a 90-day plan, a worked example of the numbers and the risks.
@@ -80,6 +90,7 @@ Each step's README opens with **🏬 Stockroom's ask**: what the client needs fr
 | Area | Choice |
 | --- | --- |
 | Language | TypeScript |
+| Schemas and validation | [Zod 4](https://zod.dev/), one schema for every tool input, output and structured result |
 | Development | Claude in a Claude project (threads) in [the Claude app](https://claude.com/download), working on your local clone; the **Code** tab of Claude Desktop as a fallback |
 | Git and GitHub | GitHub Desktop: you review, commit and push, never Claude |
 | Hosting | Cloudflare (Workers) |
@@ -99,6 +110,7 @@ Each step's README opens with **🏬 Stockroom's ask**: what the client needs fr
 
 These choices form one stack, which we call **the Agent Factory Stack**: **TypeScript** as the language, **Cloudflare** as the infrastructure, **Better Auth** for identity, **Neon Postgres** as the system of record, with **pgvector** inside it for search by meaning, and **MCP** as the way AI clients reach your app. Its main advantage is architectural:
 
+- **TypeScript everywhere.** Most of the work is harness engineering, the software that puts a model to work, not model engineering, so the default language is TypeScript from the widget to the database, with Zod checking every piece of data that comes in. Python stays the language of training models, which this bootcamp doesn't do ([why](docs/why-typescript-and-workers.md#most-of-the-work-is-harness-engineering)).
 - **Serverless-first.** Your server is a Cloudflare Worker that runs per request, and Neon runs Postgres the same way. There is no machine to size or keep running.
 - **Inexpensive to start.** Cloudflare's free plan needs no credit card, every step fits Cloudflare's and Neon's free plans, and the user's AI client pays for the model, so you can build and demo for a client before you pay for hosting (see [Costs and cleanup](docs/costs-and-cleanup.md)).
 - **Scales on demand.** The same code serves ten users or ten thousand. The database is the part you plan for, in steps 6 and 7.

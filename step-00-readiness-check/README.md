@@ -278,6 +278,7 @@ Step 00 isn't graded and needs no screenshots. Before you start Step 01, make su
 - [ ] Your fork exists, is cloned with GitHub Desktop, and is added, with your GitHub fork, to a Claude project whose instructions say never to commit or push
 - [ ] `node` (version 24 or later), `npm`, `git` and `npx wrangler` all print a version
 - [ ] You passed all seven checks, or read the lessons for the ones you didn't and passed them on a second try
+- [ ] **[Reflection](../docs/take-charge-of-your-own-learning.md#after-each-step-reflect):** `NOTES.md` ends with three lines in your own words: what you learned, what was hard and how you got past it, and what you will learn next on your own
 - [ ] `step-00-readiness-check/NOTES.md` is committed in GitHub Desktop and pushed to your fork, with the tag `step-00-done`
 
 ## References

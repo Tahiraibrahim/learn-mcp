@@ -34,6 +34,7 @@ We call it **the Agent Factory Stack**: four foundations and one protocol, with 
 | Role | Choice | What it does for you |
 | --- | --- | --- |
 | Language | **TypeScript** | One typed language for the server, sign-in, database code, widgets and tests |
+| Data contracts | **Zod 4** | One schema per tool input, output and structured result gives the TypeScript type, the runtime check and the JSON Schema the model reads |
 | Infrastructure | **Cloudflare** (Workers first) | Serverless compute, deployed with one command, with more services added only when a step needs them |
 | Identity | **Better Auth** | Sign-in, OAuth for MCP clients, companies and roles, and single sign-on |
 | System of record | **Neon Postgres** | Business data with transactions, constraints and row-level security |
@@ -78,7 +79,7 @@ What changes is where your effort goes. You don't build navigation, forms for ev
 
 ## Why TypeScript and Workers, not Python and containers
 
-An MCP app is mostly integration engineering: the AI client brings the intelligence, and your app brings signed-in access to business data, tools and screens. For that job the stack defaults to **TypeScript** (one language from the React widget to the database, with the type checker catching an agent's mistakes before the tests) and to **Workers** (stateless tool calls that mostly wait on a database, starting far faster than a container and billed for CPU time rather than waiting). Python stays the right choice for machine learning and data science, and containers for heavy or native workloads, which Cloudflare Containers can run beside a Worker when a client project needs them.
+An MCP app is mostly integration and harness engineering, not model engineering: the AI client brings the intelligence, and your app brings signed-in access to business data, tools and screens. TypeScript is the default language everywhere in this stack, because most of the work is harness engineering, the language in which Anthropic, Google and Alibaba build their own harnesses. For that job the stack defaults to **TypeScript** (one language from the React widget to the database, with the type checker catching an agent's mistakes before the tests) and to **Workers** (stateless tool calls that mostly wait on a database, starting far faster than a container and billed for CPU time rather than waiting). Python stays the right choice for machine learning and data science, and containers for heavy or native workloads, which Cloudflare Containers can run beside a Worker when a client project needs them.
 
 Read **[TypeScript and Workers by Default](why-typescript-and-workers.md)** for the full comparison, three diagrams, when to choose Python or a container, and the six engineering principles behind the stack. For the strongest alternative host, read **[Cloudflare Workers or Google Cloud Run?](workers-vs-cloud-run.md)**.
 
@@ -89,7 +90,7 @@ Read **[TypeScript and Workers by Default](why-typescript-and-workers.md)** for 
 | Language | TypeScript (strict), type-checked with TypeScript 7 | All |
 | Compute and deploy | Cloudflare Workers, Wrangler | All |
 | MCP server | `createMcpHandler` (`agents/mcp/server`) with MCP SDK v2, Streamable HTTP at `/mcp` | All |
-| Input validation | Zod schemas for every tool | 2 on |
+| Schemas and validation | Zod 4: one schema per tool input, output and structured result | 2 on |
 | Identity | Better Auth (MCP, organization and SSO plugins) with Cloudflare D1 | 4 on |
 | System of record | Neon Postgres, numbered SQL migrations | 5 on |
 | Database connectivity | Cloudflare Hyperdrive, forced row-level security | 6 on |
