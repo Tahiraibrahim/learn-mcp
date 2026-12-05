@@ -1,0 +1,1688 @@
+import { SELF, applyD1Migrations, env } from "cloudflare:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { resolveAuthConfig, workersCimdFetch } from "../src/auth.js";
+import {
+  forTenant,
+  resolveHyperdriveConnectionString,
+  setTestTenantTxOverride,
+  type SqlExecutor,
+  type SqlParam,
+  type SqlRow,
+  type TenantTxRunner,
+} from "../src/db.js";
+import {
+  BUSINESS_QUESTIONS,
+  BUSINESS_QUESTION_QUERIES,
+  COMPARE_SCENARIOS,
+  COMPARE_SCENARIO_QUERIES,
+  CREATE_ORDER_CUSTOMER_SQL,
+  CREATE_ORDER_INSERT_SQL,
+  CREATE_ORDER_ITEM_INSERT_SQL,
+  DESCRIBE_SCHEMA_COLUMNS_SQL,
+  DESCRIBE_SCHEMA_CONSTRAINTS_SQL,
+  DESCRIBE_SCHEMA_COUNTS_SQL,
+  NORMALIZED_TABLES,
+  createOrder,
+  describeSalesSchema,
+  getSalesSummary,
+  listOrders,
+  runBusinessQuestion,
+  runCompareDesigns,
+  validateAllBusinessQueriesTenantFilter,
+  validateBusinessQueryHasOrgFilter,
+  type BusinessQuestion,
+  type CompareScenario,
+} from "../src/sales.js";
+
+const ORIGIN = "https://learn-mcp-step-06.example.workers.dev";
+const MCP_RESOURCE = `${ORIGIN}/mcp`;
+const REDIRECT_URI = "https://claude.ai/api/mcp/auth_callback";
+
+interface JsonRpcError {
+  code: number;
+  message: string;
+  data?: unknown;
+}
+
+interface JsonRpcResponse<TResult = Record<string, unknown>> {
+  jsonrpc: "2.0";
+  id: number | string | null;
+  result?: TResult;
+  error?: JsonRpcError;
+}
+
+interface TextContent {
+  type: "text";
+  text: string;
+}
+
+interface ToolCallResult<TStructured = Record<string, unknown>> {
+  content: TextContent[];
+  structuredContent?: TStructured;
+  isError?: boolean;
+}
+
+interface ListedTool {
+  name: string;
+  title?: string;
+  description?: string;
+  inputSchema?: {
+    properties?: Record<string, unknown>;
+    additionalProperties?: boolean;
+  };
+  outputSchema?: Record<string, unknown>;
+  annotations?: {
+    title?: string;
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  };
+}
+
+interface RecordedQuery {
+  orgId: string;
+  sql: string;
+  params: readonly SqlParam[];
+}
+
+interface TxEvent {
+  orgId: string;
+  status: "committed" | "rolled_back";
+}
+
+interface InMemoryOrder {
+  orgId: string;
+  orderId: string;
+  customerId: string;
+  orderDate: string;
+  status: string;
+}
+
+interface InMemoryOrderItem {
+  orgId: string;
+  orderId: string;
+  lineNumber: number;
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+function base64UrlEncode(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+async function generatePkce(): Promise<{ verifier: string; challenge: string }> {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const verifier = base64UrlEncode(bytes);
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(verifier),
+  );
+  return {
+    verifier,
+    challenge: base64UrlEncode(new Uint8Array(digest)),
+  };
+}
+
+function extractCookieHeader(response: Response, existing = ""): string {
+  const cookieMap = new Map<string, string>();
+  for (const pair of existing.split(";")) {
+    const trimmed = pair.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq > 0) {
+      cookieMap.set(trimmed.slice(0, eq), trimmed.slice(eq + 1));
+    }
+  }
+
+  const getSetCookie = (
+    response.headers as Headers & { getSetCookie?: () => string[] }
+  ).getSetCookie;
+  const setCookies = getSetCookie
+    ? getSetCookie.call(response.headers)
+    : response.headers.get("set-cookie")
+      ? [response.headers.get("set-cookie")!]
+      : [];
+
+  for (const raw of setCookies) {
+    const firstPart = raw.split(";")[0]?.trim() ?? "";
+    const eq = firstPart.indexOf("=");
+    if (eq > 0) {
+      cookieMap.set(firstPart.slice(0, eq), firstPart.slice(eq + 1));
+    }
+  }
+
+  return [...cookieMap.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+}
+
+function decodeJwtPayload(token: string): Record<string, unknown> {
+  const [, payload] = token.split(".");
+  if (!payload) {
+    throw new Error("Expected JWT with 3 dot-separated segments.");
+  }
+  const padded = payload.replace(/-/g, "+").replace(/_/g, "/");
+  const json = atob(padded.padEnd(Math.ceil(padded.length / 4) * 4, "="));
+  return JSON.parse(json) as Record<string, unknown>;
+}
+
+async function registerPublicOAuthClient(
+  clientName = "Test MCP Client",
+): Promise<string> {
+  const response = await SELF.fetch(`${ORIGIN}/api/auth/oauth2/register`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      client_name: clientName,
+      redirect_uris: [REDIRECT_URI],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    }),
+  });
+  expect(response.status).toBe(201);
+  const body = (await response.json()) as { client_id: string };
+  expect(body.client_id).toBeTruthy();
+  return body.client_id;
+}
+
+interface ProvisionedUserSession {
+  userId: string;
+  email: string;
+  name: string;
+  orgId: string;
+  accessToken: string;
+  cookieHeader: string;
+}
+
+async function authenticateUserViaOAuth(params: {
+  name: string;
+  email: string;
+  password: string;
+  mode: "signup" | "signin";
+  clientId?: string;
+  selectOrgId?: string;
+  scope?: string;
+}): Promise<ProvisionedUserSession> {
+  const clientId = params.clientId ?? (await registerPublicOAuthClient());
+  const pkce = await generatePkce();
+  const state = crypto.randomUUID();
+
+  const authorizeUrl = new URL(`${ORIGIN}/api/auth/oauth2/authorize`);
+  authorizeUrl.searchParams.set("response_type", "code");
+  authorizeUrl.searchParams.set("client_id", clientId);
+  authorizeUrl.searchParams.set("redirect_uri", REDIRECT_URI);
+  authorizeUrl.searchParams.set(
+    "scope",
+    params.scope ?? "openid profile email sales:read sales:write",
+  );
+  authorizeUrl.searchParams.set("state", state);
+  authorizeUrl.searchParams.set("code_challenge", pkce.challenge);
+  authorizeUrl.searchParams.set("code_challenge_method", "S256");
+  authorizeUrl.searchParams.set("resource", MCP_RESOURCE);
+
+  const authzRes = await SELF.fetch(authorizeUrl.toString(), {
+    redirect: "manual",
+  });
+  expect(authzRes.status).toBe(302);
+  const loginLocation = authzRes.headers.get("location");
+  expect(loginLocation).toContain("/login?");
+
+  const loginUrl = new URL(loginLocation!, ORIGIN);
+  const loginOAuthQuery = loginUrl.search.slice(1);
+
+  const authEndpoint =
+    params.mode === "signup"
+      ? `${ORIGIN}/api/auth/sign-up/email`
+      : `${ORIGIN}/api/auth/sign-in/email`;
+  const authBody =
+    params.mode === "signup"
+      ? {
+          name: params.name,
+          email: params.email,
+          password: params.password,
+          oauth_query: loginOAuthQuery,
+        }
+      : {
+          email: params.email,
+          password: params.password,
+          oauth_query: loginOAuthQuery,
+        };
+
+  const signInRes = await SELF.fetch(authEndpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Origin: ORIGIN,
+    },
+    body: JSON.stringify(authBody),
+  });
+  expect(signInRes.status).toBe(200);
+  let cookieHeader = extractCookieHeader(signInRes);
+  const signInData = (await signInRes.json()) as {
+    redirect?: boolean;
+    url?: string;
+  };
+  expect(signInData.url).toBeTruthy();
+
+  let nextUrl = new URL(signInData.url!, ORIGIN);
+
+  if (nextUrl.pathname === "/select-organization") {
+    const selectOrgQuery = nextUrl.search.slice(1);
+    const selectOrgPage = await SELF.fetch(nextUrl.toString(), {
+      headers: { Cookie: cookieHeader },
+    });
+    expect(selectOrgPage.status).toBe(200);
+
+    expect(params.selectOrgId).toBeTruthy();
+    const setActiveRes = await SELF.fetch(
+      `${ORIGIN}/api/auth/organization/set-active`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Origin: ORIGIN,
+          Cookie: cookieHeader,
+        },
+        body: JSON.stringify({ organizationId: params.selectOrgId }),
+      },
+    );
+    expect(setActiveRes.status).toBe(200);
+    cookieHeader = extractCookieHeader(setActiveRes, cookieHeader);
+
+    const contRes = await SELF.fetch(`${ORIGIN}/api/auth/oauth2/continue`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Origin: ORIGIN,
+        Cookie: cookieHeader,
+      },
+      body: JSON.stringify({
+        postLogin: true,
+        oauth_query: selectOrgQuery,
+      }),
+    });
+    expect(contRes.status).toBe(200);
+    const contData = (await contRes.json()) as { url?: string };
+    expect(contData.url).toBeTruthy();
+    nextUrl = new URL(contData.url!, ORIGIN);
+  }
+
+  if (nextUrl.pathname === "/consent") {
+    const consentQuery = nextUrl.search.slice(1);
+    const consentPage = await SELF.fetch(nextUrl.toString(), {
+      headers: { Cookie: cookieHeader },
+    });
+    expect(consentPage.status).toBe(200);
+    expect(consentPage.headers.get("x-frame-options")).toBe("DENY");
+    expect(consentPage.headers.get("cache-control")).toBe("no-store");
+    const consentHtml = await consentPage.text();
+    expect(consentHtml).toContain("sales database");
+
+    const consentRes = await SELF.fetch(`${ORIGIN}/api/auth/oauth2/consent`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Origin: ORIGIN,
+        Cookie: cookieHeader,
+      },
+      body: JSON.stringify({
+        accept: true,
+        oauth_query: consentQuery,
+      }),
+    });
+    expect(consentRes.status).toBe(200);
+    const consentData = (await consentRes.json()) as { url?: string };
+    expect(consentData.url).toBeTruthy();
+    nextUrl = new URL(consentData.url!, ORIGIN);
+  }
+
+  expect(nextUrl.origin + nextUrl.pathname).toBe(REDIRECT_URI);
+  expect(nextUrl.searchParams.get("state")).toBe(state);
+  const code = nextUrl.searchParams.get("code");
+  expect(code).toBeTruthy();
+
+  const tokenForm = new URLSearchParams({
+    grant_type: "authorization_code",
+    code: code!,
+    redirect_uri: REDIRECT_URI,
+    client_id: clientId,
+    code_verifier: pkce.verifier,
+    resource: MCP_RESOURCE,
+  });
+
+  const tokenRes = await SELF.fetch(`${ORIGIN}/api/auth/oauth2/token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json",
+    },
+    body: tokenForm.toString(),
+  });
+  expect(tokenRes.status).toBe(200);
+  const tokenData = (await tokenRes.json()) as {
+    access_token: string;
+    token_type: string;
+  };
+  expect(tokenData.access_token).toBeTruthy();
+
+  const claims = decodeJwtPayload(tokenData.access_token);
+  const userId = String(claims.sub ?? "");
+  const orgId = String(claims.org_id ?? "");
+  expect(userId).toBeTruthy();
+  expect(orgId).toBeTruthy();
+
+  return {
+    userId,
+    email: params.email,
+    name: params.name,
+    orgId,
+    accessToken: tokenData.access_token,
+    cookieHeader,
+  };
+}
+
+async function parseMcpResponse<TResult>(
+  response: Response,
+): Promise<{ response: Response; payload: JsonRpcResponse<TResult> }> {
+  const contentType = response.headers.get("content-type") ?? "";
+  const text = await response.text();
+  if (contentType.includes("text/event-stream")) {
+    const dataLines = text
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trim())
+      .filter(Boolean);
+    expect(dataLines.length).toBeGreaterThan(0);
+    return {
+      response,
+      payload: JSON.parse(dataLines.at(-1)!) as JsonRpcResponse<TResult>,
+    };
+  }
+  return {
+    response,
+    payload: JSON.parse(text) as JsonRpcResponse<TResult>,
+  };
+}
+
+let rpcId = 1;
+
+async function mcpRequest<TResult = Record<string, unknown>>(
+  method: string,
+  params?: Record<string, unknown>,
+  accessToken?: string,
+): Promise<{ response: Response; payload: JsonRpcResponse<TResult> }> {
+  const headers: Record<string, string> = {
+    Host: new URL(ORIGIN).host,
+    "Content-Type": "application/json",
+    Accept: "application/json, text/event-stream",
+  };
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+  const response = await SELF.fetch(MCP_RESOURCE, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: rpcId++,
+      method,
+      params,
+    }),
+  });
+  return parseMcpResponse<TResult>(response);
+}
+
+/**
+ * Deterministic in-memory transactional runner for Miniflare tests.
+ * Simulates `forTenant` (`BEGIN`, `set_config('app.tenant_id', $1, true)`,
+ * transactional writes/rollback, and `COMMIT`), recording every query and
+ * transaction outcome so tests verify tenant scoping and atomicity.
+ */
+function createMockTenantRunner(options?: {
+  seededOrgIds?: Set<string>;
+  failOnQuery?: boolean;
+  failOnOrderItemInsert?: boolean;
+}): {
+  runner: TenantTxRunner;
+  executorForDirectHelpers: SqlExecutor;
+  recorded: RecordedQuery[];
+  txEvents: TxEvent[];
+  orders: InMemoryOrder[];
+  orderItems: InMemoryOrderItem[];
+} {
+  const seededOrgIds = options?.seededOrgIds ?? new Set<string>();
+  const recorded: RecordedQuery[] = [];
+  const txEvents: TxEvent[] = [];
+
+  const customers = [
+    { customerId: "cust_001", name: "Karachi Foods Mart", city: "Karachi" },
+    { customerId: "cust_002", name: "Lahore Wholesale Depot", city: "Lahore" },
+    { customerId: "cust_004", name: "Crescent Grocers", city: "Lahore" },
+  ];
+  const products = [
+    { productId: "prod_chai_bulk", name: "Assam Black Tea Case (24x250g)", catalogPrice: 84 },
+    { productId: "prod_basmati_25kg", name: "Aged Basmati Rice Sack (25kg)", catalogPrice: 48 },
+    { productId: "prod_kraft_boxes", name: "Corrugated Shipping Boxes (50-pack)", catalogPrice: 54 },
+  ];
+
+  const baseOrders: Omit<InMemoryOrder, "orgId">[] = [
+    { orderId: "ord_2025_032", customerId: "cust_002", orderDate: "2025-12-28", status: "processing" },
+    { orderId: "ord_2025_030", customerId: "cust_001", orderDate: "2025-12-16", status: "completed" },
+    { orderId: "ord_2025_028", customerId: "cust_004", orderDate: "2025-12-03", status: "completed" },
+    { orderId: "ord_2025_026", customerId: "cust_002", orderDate: "2025-11-15", status: "completed" },
+    { orderId: "ord_2025_011", customerId: "cust_001", orderDate: "2025-05-19", status: "completed" },
+  ];
+  const baseItems: Omit<InMemoryOrderItem, "orgId">[] = [
+    { orderId: "ord_2025_032", lineNumber: 1, productId: "prod_kraft_boxes", quantity: 12, unitPrice: 54 },
+    { orderId: "ord_2025_030", lineNumber: 1, productId: "prod_basmati_25kg", quantity: 22, unitPrice: 48 },
+    { orderId: "ord_2025_028", lineNumber: 1, productId: "prod_chai_bulk", quantity: 10, unitPrice: 84 },
+    { orderId: "ord_2025_026", lineNumber: 1, productId: "prod_kraft_boxes", quantity: 10, unitPrice: 54 },
+    { orderId: "ord_2025_011", lineNumber: 1, productId: "prod_chai_bulk", quantity: 12, unitPrice: 76 },
+  ];
+
+  let committedOrders: InMemoryOrder[] = [];
+  let committedOrderItems: InMemoryOrderItem[] = [];
+  const initializedOrgs = new Set<string>();
+
+  function ensureOrgSeededInMemory(orgId: string): void {
+    const shouldHaveSeed = seededOrgIds.size === 0 || seededOrgIds.has(orgId);
+    if (!shouldHaveSeed || initializedOrgs.has(orgId)) {
+      return;
+    }
+    initializedOrgs.add(orgId);
+    for (const o of baseOrders) {
+      committedOrders.push({ orgId, ...o });
+    }
+    for (const i of baseItems) {
+      committedOrderItems.push({ orgId, ...i });
+    }
+  }
+
+  const schemaColumns: SqlRow[] = [
+    { table_name: "customers", column_name: "org_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "customers", column_name: "customer_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "customers", column_name: "name", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "customers", column_name: "email", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "customers", column_name: "city", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "categories", column_name: "org_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "categories", column_name: "category_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "categories", column_name: "name", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "products", column_name: "org_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "products", column_name: "product_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "products", column_name: "category_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "products", column_name: "catalog_price", data_type: "numeric", is_nullable: "NO", column_default: null },
+    { table_name: "orders", column_name: "org_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "orders", column_name: "order_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "orders", column_name: "customer_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "orders", column_name: "order_date", data_type: "date", is_nullable: "NO", column_default: null },
+    { table_name: "orders", column_name: "status", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "order_items", column_name: "org_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "order_items", column_name: "order_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "order_items", column_name: "line_number", data_type: "integer", is_nullable: "NO", column_default: null },
+    { table_name: "order_items", column_name: "product_id", data_type: "text", is_nullable: "NO", column_default: null },
+    { table_name: "order_items", column_name: "quantity", data_type: "integer", is_nullable: "NO", column_default: null },
+    { table_name: "order_items", column_name: "unit_price", data_type: "numeric", is_nullable: "NO", column_default: null },
+  ];
+
+  const schemaConstraints: SqlRow[] = [
+    { table_name: "customers", constraint_name: "customers_pkey", constraint_type: "PRIMARY KEY", column_name: "org_id", ordinal_position: 1, referenced_table: null, referenced_column: null },
+    { table_name: "customers", constraint_name: "customers_pkey", constraint_type: "PRIMARY KEY", column_name: "customer_id", ordinal_position: 2, referenced_table: null, referenced_column: null },
+    { table_name: "customers", constraint_name: "customers_org_email_key", constraint_type: "UNIQUE", column_name: "org_id", ordinal_position: 1, referenced_table: null, referenced_column: null },
+    { table_name: "customers", constraint_name: "customers_org_email_key", constraint_type: "UNIQUE", column_name: "email", ordinal_position: 2, referenced_table: null, referenced_column: null },
+    { table_name: "categories", constraint_name: "categories_pkey", constraint_type: "PRIMARY KEY", column_name: "org_id", ordinal_position: 1, referenced_table: null, referenced_column: null },
+    { table_name: "categories", constraint_name: "categories_pkey", constraint_type: "PRIMARY KEY", column_name: "category_id", ordinal_position: 2, referenced_table: null, referenced_column: null },
+    { table_name: "products", constraint_name: "products_pkey", constraint_type: "PRIMARY KEY", column_name: "org_id", ordinal_position: 1, referenced_table: null, referenced_column: null },
+    { table_name: "products", constraint_name: "products_pkey", constraint_type: "PRIMARY KEY", column_name: "product_id", ordinal_position: 2, referenced_table: null, referenced_column: null },
+    { table_name: "products", constraint_name: "products_category_fkey", constraint_type: "FOREIGN KEY", column_name: "org_id", ordinal_position: 1, referenced_table: "categories", referenced_column: "org_id" },
+    { table_name: "products", constraint_name: "products_category_fkey", constraint_type: "FOREIGN KEY", column_name: "category_id", ordinal_position: 2, referenced_table: "categories", referenced_column: "category_id" },
+    { table_name: "orders", constraint_name: "orders_pkey", constraint_type: "PRIMARY KEY", column_name: "org_id", ordinal_position: 1, referenced_table: null, referenced_column: null },
+    { table_name: "orders", constraint_name: "orders_pkey", constraint_type: "PRIMARY KEY", column_name: "order_id", ordinal_position: 2, referenced_table: null, referenced_column: null },
+    { table_name: "orders", constraint_name: "orders_customer_fkey", constraint_type: "FOREIGN KEY", column_name: "org_id", ordinal_position: 1, referenced_table: "customers", referenced_column: "org_id" },
+    { table_name: "orders", constraint_name: "orders_customer_fkey", constraint_type: "FOREIGN KEY", column_name: "customer_id", ordinal_position: 2, referenced_table: "customers", referenced_column: "customer_id" },
+    { table_name: "order_items", constraint_name: "order_items_pkey", constraint_type: "PRIMARY KEY", column_name: "org_id", ordinal_position: 1, referenced_table: null, referenced_column: null },
+    { table_name: "order_items", constraint_name: "order_items_pkey", constraint_type: "PRIMARY KEY", column_name: "order_id", ordinal_position: 2, referenced_table: null, referenced_column: null },
+    { table_name: "order_items", constraint_name: "order_items_pkey", constraint_type: "PRIMARY KEY", column_name: "line_number", ordinal_position: 3, referenced_table: null, referenced_column: null },
+    { table_name: "order_items", constraint_name: "order_items_order_fkey", constraint_type: "FOREIGN KEY", column_name: "org_id", ordinal_position: 1, referenced_table: "orders", referenced_column: "org_id" },
+    { table_name: "order_items", constraint_name: "order_items_order_fkey", constraint_type: "FOREIGN KEY", column_name: "order_id", ordinal_position: 2, referenced_table: "orders", referenced_column: "order_id" },
+    { table_name: "order_items", constraint_name: "order_items_product_fkey", constraint_type: "FOREIGN KEY", column_name: "org_id", ordinal_position: 1, referenced_table: "products", referenced_column: "org_id" },
+    { table_name: "order_items", constraint_name: "order_items_product_fkey", constraint_type: "FOREIGN KEY", column_name: "product_id", ordinal_position: 2, referenced_table: "products", referenced_column: "product_id" },
+  ];
+
+  function makeExecutor(
+    txOrgId: string,
+    draftOrders: InMemoryOrder[],
+    draftItems: InMemoryOrderItem[],
+  ): SqlExecutor {
+    const execute = async (
+      sql: string,
+      params: readonly SqlParam[],
+    ): Promise<SqlRow[]> => {
+      recorded.push({ orgId: txOrgId, sql, params });
+      if (options?.failOnQuery) {
+        throw new Error(
+          "Simulated Neon connection timeout (postgresql://secret:pw@host/db)",
+        );
+      }
+
+      if (sql === DESCRIBE_SCHEMA_COLUMNS_SQL) {
+        return schemaColumns;
+      }
+      if (sql === DESCRIBE_SCHEMA_CONSTRAINTS_SQL) {
+        return schemaConstraints;
+      }
+      if (sql === DESCRIBE_SCHEMA_COUNTS_SQL) {
+        const orgId = String(params[0] ?? "");
+        ensureOrgSeededInMemory(orgId);
+        const hasData = seededOrgIds.size === 0 || seededOrgIds.has(orgId);
+        const orgOrderCount = draftOrders.filter((o) => o.orgId === orgId).length;
+        const orgItemCount = draftItems.filter((i) => i.orgId === orgId).length;
+        return hasData
+          ? [
+              { table_name: "customers", row_count: 8 },
+              { table_name: "categories", row_count: 4 },
+              { table_name: "products", row_count: 10 },
+              { table_name: "orders", row_count: orgOrderCount },
+              { table_name: "order_items", row_count: orgItemCount },
+            ]
+          : NORMALIZED_TABLES.map((table_name) => ({
+              table_name,
+              row_count: 0,
+            }));
+      }
+
+      const orgId = String(params[0] ?? "");
+      if (orgId !== txOrgId) {
+        throw new Error(`Tenant mismatch in query: tx=${txOrgId} param=${orgId}`);
+      }
+      ensureOrgSeededInMemory(orgId);
+
+      if (seededOrgIds.size > 0 && !seededOrgIds.has(orgId)) {
+        return [];
+      }
+
+      if (sql === CREATE_ORDER_CUSTOMER_SQL) {
+        const custId = String(params[1] ?? "");
+        const match = customers.find((c) => c.customerId === custId);
+        return match
+          ? [{ customer_id: match.customerId, name: match.name }]
+          : [];
+      }
+
+      if (sql.includes("FROM public.products") && sql.includes("product_id IN")) {
+        const requestedIds = new Set(params.slice(1).map(String));
+        return products
+          .filter((p) => requestedIds.has(p.productId))
+          .map((p) => ({
+            product_id: p.productId,
+            name: p.name,
+            catalog_price: p.catalogPrice,
+          }));
+      }
+
+      if (sql === CREATE_ORDER_INSERT_SQL) {
+        draftOrders.push({
+          orgId: String(params[0]),
+          orderId: String(params[1]),
+          customerId: String(params[2]),
+          orderDate: String(params[3]),
+          status: String(params[4]),
+        });
+        return [];
+      }
+
+      if (sql === CREATE_ORDER_ITEM_INSERT_SQL) {
+        if (options?.failOnOrderItemInsert) {
+          throw new Error("Simulated constraint failure on order_items");
+        }
+        draftItems.push({
+          orgId: String(params[0]),
+          orderId: String(params[1]),
+          lineNumber: Number(params[2]),
+          productId: String(params[3]),
+          quantity: Number(params[4]),
+          unitPrice: Number(params[5]),
+        });
+        return [];
+      }
+
+      if (sql.includes("FROM public.orders AS o") && sql.includes("LEFT JOIN public.order_items AS oi")) {
+        // list_orders parameterized query simulation
+        let results = draftOrders.filter((o) => o.orgId === orgId);
+
+        const startMatch = sql.match(/o\.order_date >= \$(\d+)::DATE/);
+        if (startMatch) {
+          const val = String(params[Number(startMatch[1]) - 1]);
+          results = results.filter((o) => o.orderDate >= val);
+        }
+        const endMatch = sql.match(/o\.order_date <= \$(\d+)::DATE/);
+        if (endMatch) {
+          const val = String(params[Number(endMatch[1]) - 1]);
+          results = results.filter((o) => o.orderDate <= val);
+        }
+        const custMatch = sql.match(/o\.customer_id = \$(\d+)/);
+        if (custMatch) {
+          const val = String(params[Number(custMatch[1]) - 1]);
+          results = results.filter((o) => o.customerId === val);
+        }
+        const statusMatch = sql.match(/o\.status = \$(\d+)/);
+        if (statusMatch) {
+          const val = String(params[Number(statusMatch[1]) - 1]);
+          results = results.filter((o) => o.status === val);
+        }
+        const prodMatch = sql.match(/pf\.product_id = \$(\d+)/);
+        if (prodMatch) {
+          const val = String(params[Number(prodMatch[1]) - 1]);
+          const matchingOrders = new Set(
+            draftItems
+              .filter((i) => i.orgId === orgId && i.productId === val)
+              .map((i) => i.orderId),
+          );
+          results = results.filter((o) => matchingOrders.has(o.orderId));
+        }
+        const cursorMatch = sql.match(
+          /o\.order_date < \$(\d+)::DATE OR \(o\.order_date = \$\1::DATE AND o\.order_id < \$(\d+)\)/,
+        );
+        if (cursorMatch) {
+          const cDate = String(params[Number(cursorMatch[1]) - 1]);
+          const cId = String(params[Number(cursorMatch[2]) - 1]);
+          results = results.filter(
+            (o) =>
+              o.orderDate < cDate ||
+              (o.orderDate === cDate && o.orderId < cId),
+          );
+        }
+
+        results.sort((a, b) => {
+          if (a.orderDate !== b.orderDate) {
+            return b.orderDate.localeCompare(a.orderDate);
+          }
+          return b.orderId.localeCompare(a.orderId);
+        });
+
+        const limitPlusOne = Number(params.at(-1) ?? 11);
+        return results.slice(0, limitPlusOne).map((o) => {
+          const cust = customers.find((c) => c.customerId === o.customerId) ?? {
+            customerId: o.customerId,
+            name: "Unknown",
+            city: "Unknown",
+          };
+          const items = draftItems.filter(
+            (i) => i.orgId === orgId && i.orderId === o.orderId,
+          );
+          const total = items.reduce(
+            (sum, i) => sum + i.quantity * i.unitPrice,
+            0,
+          );
+          return {
+            order_id: o.orderId,
+            order_date: o.orderDate,
+            status: o.status,
+            customer_id: cust.customerId,
+            customer_name: cust.name,
+            customer_city: cust.city,
+            line_count: items.length,
+            order_total: Math.round(total * 100) / 100,
+          };
+        });
+      }
+
+      const limit = typeof params[1] === "number" ? params[1] : 10;
+
+      if (sql === BUSINESS_QUESTION_QUERIES.monthly_revenue.sql) {
+        return [
+          { month: "2025-01", order_count: 2, units_sold: 36, revenue: 1661.0 },
+          { month: "2025-12", order_count: 5, units_sold: 68, revenue: 3892.0 },
+        ];
+      }
+      if (sql === BUSINESS_QUESTION_QUERIES.top_products.sql) {
+        return [
+          {
+            product_id: "prod_chai_bulk",
+            sku: "SKU-CHAI-BULK",
+            product_name: "Assam Black Tea Case (24x250g)",
+            category_name: "Beverages",
+            current_catalog_price: 84,
+            units_sold: 77,
+            revenue: 6212,
+          },
+          {
+            product_id: "prod_basmati_25kg",
+            sku: "SKU-BASMATI-25KG",
+            product_name: "Aged Basmati Rice Sack (25kg)",
+            category_name: "Pantry Staples",
+            current_catalog_price: 48,
+            units_sold: 120,
+            revenue: 5532,
+          },
+        ].slice(0, limit);
+      }
+      if (sql === BUSINESS_QUESTION_QUERIES.best_customers.sql) {
+        return [
+          {
+            customer_id: "cust_001",
+            customer_name: "Karachi Foods Mart",
+            city: "Karachi",
+            order_count: 6,
+            units_bought: 116,
+            total_spend: 6060,
+          },
+        ].slice(0, limit);
+      }
+      if (sql === BUSINESS_QUESTION_QUERIES.revenue_by_category.sql) {
+        return [
+          {
+            category_id: "cat_beverages",
+            category_name: "Beverages",
+            order_count: 15,
+            units_sold: 171,
+            revenue: 10204,
+            revenue_share_pct: 45.2,
+          },
+        ];
+      }
+      if (sql === BUSINESS_QUESTION_QUERIES.revenue_by_city.sql) {
+        return [
+          { city: "Lahore", customer_count: 2, order_count: 10, revenue: 7746 },
+          { city: "Karachi", customer_count: 1, order_count: 6, revenue: 6060 },
+        ];
+      }
+      if (sql === BUSINESS_QUESTION_QUERIES.average_order_value.sql) {
+        return [
+          {
+            month: "2025-01",
+            order_count: 2,
+            avg_order_value: 830.5,
+            min_order_value: 785,
+            max_order_value: 876,
+          },
+        ];
+      }
+      if (sql === BUSINESS_QUESTION_QUERIES.repeat_customers.sql) {
+        return [
+          {
+            customer_id: "cust_001",
+            customer_name: "Karachi Foods Mart",
+            city: "Karachi",
+            order_count: 6,
+            first_order_date: "2025-01-08",
+            last_order_date: "2025-12-16",
+            lifetime_spend: 6060,
+          },
+        ].slice(0, limit);
+      }
+      if (sql === BUSINESS_QUESTION_QUERIES.price_history_drift.sql) {
+        return [
+          {
+            product_id: "prod_chai_bulk",
+            product_name: "Assam Black Tea Case (24x250g)",
+            affected_lines: 4,
+            affected_units: 32,
+            min_historical_unit_price: 76,
+            max_historical_unit_price: 76,
+            current_catalog_price: 84,
+            actual_historical_revenue: 2432,
+            if_repriced_at_catalog: 2688,
+            prevented_overstatement: 256,
+          },
+        ];
+      }
+      if (sql === BUSINESS_QUESTION_QUERIES.order_status_breakdown.sql) {
+        return [
+          { status: "completed", order_count: 26, units: 392, total_value: 20411 },
+          { status: "cancelled", order_count: 2, units: 22, total_value: 776 },
+        ];
+      }
+      if (sql === BUSINESS_QUESTION_QUERIES.recent_orders.sql) {
+        return [
+          {
+            order_id: "ord_2025_032",
+            order_date: "2025-12-28",
+            status: "processing",
+            customer_name: "Lahore Wholesale Depot",
+            city: "Lahore",
+            line_count: 1,
+            order_total: 648,
+          },
+        ].slice(0, limit);
+      }
+
+      if (sql === COMPARE_SCENARIO_QUERIES.customer_city_conflicts.flatSql) {
+        return [
+          {
+            customer_id: "cust_001",
+            customer_name: "Karachi Foods Mart",
+            distinct_cities: 2,
+            cities_seen: "Hyderabad, Karachi",
+            order_count: 6,
+          },
+        ];
+      }
+      if (sql === COMPARE_SCENARIO_QUERIES.customer_city_conflicts.normalizedSql) {
+        return [
+          {
+            customer_id: "cust_001",
+            customer_name: "Karachi Foods Mart",
+            distinct_cities: 1,
+            canonical_city: "Karachi",
+            order_count: 6,
+          },
+        ];
+      }
+      if (sql === COMPARE_SCENARIO_QUERIES.multi_product_cells.flatSql) {
+        return [
+          {
+            flat_category_cell: "Beverages; Packaging & Supplies",
+            spreadsheet_rows: 1,
+            reported_total: 402,
+          },
+        ];
+      }
+      if (sql === COMPARE_SCENARIO_QUERIES.multi_product_cells.normalizedSql) {
+        return [
+          { category_name: "Beverages", atomic_order_lines: 18, exact_revenue: 10204 },
+        ];
+      }
+      if (sql === COMPARE_SCENARIO_QUERIES.price_drift_accuracy.flatSql) {
+        return [
+          {
+            calculation_method: "naive_current_catalog_price",
+            order_lines: 48,
+            total_revenue: 23667,
+          },
+        ];
+      }
+      if (sql === COMPARE_SCENARIO_QUERIES.price_drift_accuracy.normalizedSql) {
+        return [
+          {
+            calculation_method: "historical_order_item_unit_price",
+            order_lines: 48,
+            total_revenue: 23148,
+          },
+        ];
+      }
+      if (sql === COMPARE_SCENARIO_QUERIES.delete_and_insert_anomalies.flatSql) {
+        return [
+          {
+            product_id: "prod_gloves_box",
+            product_name: "Food-Safe Nitrile Gloves (10x100)",
+            category_name: "Cleaning & Hygiene",
+            orders_referencing_product: 1,
+            sole_order_id: "ord_2025_029",
+          },
+        ];
+      }
+      if (sql === COMPARE_SCENARIO_QUERIES.delete_and_insert_anomalies.normalizedSql) {
+        return [
+          {
+            product_id: "prod_gloves_box",
+            product_name: "Food-Safe Nitrile Gloves (10x100)",
+            category_name: "Cleaning & Hygiene",
+            catalog_price: 62,
+            orders_referencing_product: 1,
+          },
+        ];
+      }
+
+      throw new Error(`Unexpected SQL in mock executor: ${sql}`);
+    };
+
+    return {
+      async query<TRow extends SqlRow = SqlRow>(
+        sql: string,
+        params: readonly SqlParam[] = [],
+      ): Promise<TRow[]> {
+        return (await execute(sql, params)) as TRow[];
+      },
+    };
+  }
+
+  const runner: TenantTxRunner = async <T>(
+    orgId: string,
+    fn: (tx: SqlExecutor) => Promise<T>,
+  ): Promise<T> => {
+    ensureOrgSeededInMemory(orgId);
+    const draftOrders = committedOrders.map((o) => ({ ...o }));
+    const draftItems = committedOrderItems.map((i) => ({ ...i }));
+    const tx = makeExecutor(orgId, draftOrders, draftItems);
+    try {
+      const result = await fn(tx);
+      committedOrders = draftOrders;
+      committedOrderItems = draftItems;
+      txEvents.push({ orgId, status: "committed" });
+      return result;
+    } catch (error) {
+      txEvents.push({ orgId, status: "rolled_back" });
+      throw error;
+    }
+  };
+
+  return {
+    runner,
+    executorForDirectHelpers: makeExecutor("org_direct", committedOrders, committedOrderItems),
+    recorded,
+    txEvents,
+    get orders() {
+      return committedOrders;
+    },
+    get orderItems() {
+      return committedOrderItems;
+    },
+  };
+}
+
+beforeAll(async () => {
+  await applyD1Migrations(env.AUTH_DB, env.TEST_MIGRATIONS);
+});
+
+beforeEach(async () => {
+  setTestTenantTxOverride(null);
+  await env.AUTH_DB.batch([
+    env.AUTH_DB.prepare(`DELETE FROM "oauthConsent"`),
+    env.AUTH_DB.prepare(`DELETE FROM "oauthAccessToken"`),
+    env.AUTH_DB.prepare(`DELETE FROM "oauthRefreshToken"`),
+    env.AUTH_DB.prepare(`DELETE FROM "oauthClient"`),
+    env.AUTH_DB.prepare(`DELETE FROM "verification"`),
+    env.AUTH_DB.prepare(`DELETE FROM "invitation"`),
+    env.AUTH_DB.prepare(`DELETE FROM "member"`),
+    env.AUTH_DB.prepare(`DELETE FROM "organization"`),
+    env.AUTH_DB.prepare(`DELETE FROM "session"`),
+    env.AUTH_DB.prepare(`DELETE FROM "account"`),
+    env.AUTH_DB.prepare(`DELETE FROM "user"`),
+  ]);
+});
+
+afterEach(() => {
+  setTestTenantTxOverride(null);
+});
+
+describe("Configuration, Hyperdrive, & SQL query safety invariants", () => {
+  it("fails closed on missing, malformed, or whitespace-containing Hyperdrive connection strings", () => {
+    expect(() => resolveHyperdriveConnectionString({})).toThrow(/Hyperdrive/i);
+    expect(() =>
+      resolveHyperdriveConnectionString({
+        HYPERDRIVE: { connectionString: "https://example.com/db" },
+      }),
+    ).toThrow(/postgresql/i);
+    expect(() =>
+      resolveHyperdriveConnectionString({
+        HYPERDRIVE: { connectionString: "postgresql:///neondb" },
+      }),
+    ).toThrow(/host/i);
+    expect(() =>
+      resolveHyperdriveConnectionString({
+        HYPERDRIVE: {
+          connectionString: "postgresql://app:pw@hyperdrive.internal/neondb extra",
+        },
+      }),
+    ).toThrow(/Hyperdrive/i);
+    expect(
+      resolveHyperdriveConnectionString({
+        HYPERDRIVE: {
+          connectionString: "postgresql://stockroom_app:tok@hd.local:5432/neondb",
+        },
+      }),
+    ).toContain("hd.local");
+  });
+
+  it("fails closed when forTenant or sales helpers are called without a verified orgId", async () => {
+    const { executorForDirectHelpers } = createMockTenantRunner();
+    await expect(
+      forTenant({}, { orgId: "   " }, async () => "never"),
+    ).rejects.toThrow(/orgId/i);
+    await expect(
+      describeSalesSchema(executorForDirectHelpers, "   ", "Empty"),
+    ).rejects.toThrow(/orgId/i);
+    await expect(
+      runBusinessQuestion(executorForDirectHelpers, "", "Empty", "monthly_revenue"),
+    ).rejects.toThrow(/orgId/i);
+    await expect(
+      runCompareDesigns(
+        executorForDirectHelpers,
+        " ",
+        "Empty",
+        "customer_city_conflicts",
+      ),
+    ).rejects.toThrow(/orgId/i);
+    await expect(
+      listOrders(executorForDirectHelpers, "", "Empty", {}),
+    ).rejects.toThrow(/orgId/i);
+    await expect(
+      createOrder(executorForDirectHelpers, " ", "Empty", {
+        customerId: "cust_001",
+        items: [{ productId: "prod_chai_bulk", quantity: 1 }],
+      }),
+    ).rejects.toThrow(/orgId/i);
+  });
+
+  it("validates numbered Neon SQL migrations 0001-0005 (3NF keys, NOBYPASSRLS role, forced RLS, no TRUNCATE)", () => {
+    const migrations = env.NEON_MIGRATIONS;
+    expect(migrations.map((m) => m.name)).toEqual([
+      "0001_staging_flat_sales.sql",
+      "0002_1nf.sql",
+      "0003_2nf.sql",
+      "0004_3nf.sql",
+      "0005_roles_and_rls.sql",
+    ]);
+
+    const m5 = migrations[4]!.sql;
+    const m5NoComments = m5.replace(/--.*$/gm, "");
+    expect(m5).toContain("CREATE ROLE stockroom_app");
+    expect(m5).toContain("NOBYPASSRLS");
+    expect(m5).toContain("ENABLE ROW LEVEL SECURITY");
+    expect(m5).toContain("FORCE ROW LEVEL SECURITY");
+    expect(m5).toContain("current_setting(''app.tenant_id'', true)");
+    expect(m5).toContain("GRANT SELECT, INSERT, UPDATE ON TABLE");
+    expect(m5).not.toContain("GRANT SELECT, INSERT, UPDATE, DELETE");
+    expect(m5).toContain("REVOKE TRUNCATE ON TABLE");
+    expect(m5).toContain("BEFORE TRUNCATE ON");
+    expect(m5).toContain("SECURITY INVOKER");
+    expect(m5NoComments).not.toContain("SECURITY DEFINER");
+  });
+
+  it("keeps Step 04 fail-closed auth & CIMD SSRF protections intact", async () => {
+    expect(() => resolveAuthConfig({ BETTER_AUTH_SECRET: "short" })).toThrow();
+    await expect(
+      workersCimdFetch("http://example.com/client.json"),
+    ).rejects.toThrow(/HTTPS/i);
+    await expect(
+      workersCimdFetch("https://169.254.169.254/latest/meta-data/"),
+    ).rejects.toThrow(/public/i);
+  });
+
+  it("verifies explicit org_id = $1 filter on every business query and catches a planted missing-WHERE bug", () => {
+    validateAllBusinessQueriesTenantFilter();
+
+    expect(() =>
+      validateBusinessQueryHasOrgFilter({
+        name: "planted_missing_org_filter",
+        sql: "SELECT order_id, order_date FROM public.orders ORDER BY order_date DESC LIMIT 10;",
+      }),
+    ).toThrow(/missing an explicit org_id = \$1/i);
+
+    expect(() =>
+      validateBusinessQueryHasOrgFilter({
+        name: "planted_missing_union_branch_filter",
+        sql: `SELECT COUNT(*) FROM public.customers WHERE org_id = $1
+              UNION ALL
+              SELECT COUNT(*) FROM public.orders;`,
+      }),
+    ).toThrow(/branch 2.*missing an explicit org_id = \$1/i);
+  });
+});
+
+describe("OAuth 2.1 protection & MCP tool discovery", () => {
+  it("rejects unauthenticated /mcp calls with 401 and sales:read/sales:write challenge", async () => {
+    const response = await SELF.fetch(MCP_RESOURCE, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(response.status).toBe(401);
+    const challenge = response.headers.get("www-authenticate") ?? "";
+    expect(challenge).toContain("Bearer");
+    expect(challenge).toContain("resource_metadata=");
+    expect(challenge).toContain("sales:read");
+    expect(challenge).toContain("sales:write");
+  });
+
+  it("publishes OAuth protected resource metadata with sales:read and sales:write scopes", async () => {
+    const res = await SELF.fetch(
+      `${ORIGIN}/.well-known/oauth-protected-resource/mcp`,
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      resource: string;
+      scopes_supported: string[];
+    };
+    expect(body.resource).toBe(MCP_RESOURCE);
+    expect(body.scopes_supported).toContain("sales:read");
+    expect(body.scopes_supported).toContain("sales:write");
+  });
+
+  it("lists all 7 production sales + admin tools with strict schemas and exact annotations", async () => {
+    const { runner } = createMockTenantRunner();
+    setTestTenantTxOverride(runner);
+
+    const user = await authenticateUserViaOAuth({
+      name: "Amina Tariq",
+      email: "amina@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+    });
+
+    const { response, payload } = await mcpRequest<{ tools: ListedTool[] }>(
+      "tools/list",
+      {},
+      user.accessToken,
+    );
+    expect(response.status).toBe(200);
+    expect(payload.error).toBeUndefined();
+
+    const tools = payload.result?.tools ?? [];
+    const names = tools.map((t) => t.name).sort();
+    expect(names).toEqual([
+      "answer_business_question",
+      "compare_designs",
+      "create_order",
+      "describe_schema",
+      "get_sales_summary",
+      "list_company_members",
+      "list_orders",
+    ]);
+
+    for (const tool of tools) {
+      expect(tool.inputSchema?.additionalProperties).toBe(false);
+      expect(tool.outputSchema).toBeDefined();
+      if (tool.name === "create_order") {
+        expect(tool.annotations?.readOnlyHint).toBe(false);
+        expect(tool.annotations?.destructiveHint).toBe(false);
+        expect(tool.annotations?.idempotentHint).toBe(false);
+        expect(tool.annotations?.openWorldHint).toBe(false);
+      } else {
+        expect(tool.annotations?.readOnlyHint).toBe(true);
+        expect(tool.annotations?.destructiveHint).toBe(false);
+        expect(tool.annotations?.idempotentHint).toBe(true);
+        expect(tool.annotations?.openWorldHint).toBe(false);
+      }
+    }
+  });
+});
+
+describe("Production sales tools, cursor pagination, and transactional create_order", () => {
+  it("runs describe_schema, answer_business_question, and compare_designs inside forTenant", async () => {
+    const { runner, recorded, txEvents } = createMockTenantRunner();
+    setTestTenantTxOverride(runner);
+
+    const user = await authenticateUserViaOAuth({
+      name: "Bilal Ahmed",
+      email: "bilal@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+    });
+
+    const schemaRes = await mcpRequest<
+      ToolCallResult<{ companyId: string; tables: Array<{ name: string }> }>
+    >("tools/call", { name: "describe_schema", arguments: {} }, user.accessToken);
+    expect(schemaRes.payload.result?.isError).toBeFalsy();
+    expect(schemaRes.payload.result?.structuredContent?.companyId).toBe(user.orgId);
+
+    for (const question of BUSINESS_QUESTIONS) {
+      const res = await mcpRequest<
+        ToolCallResult<{ companyId: string; question: BusinessQuestion; rowCount: number }>
+      >(
+        "tools/call",
+        { name: "answer_business_question", arguments: { question, limit: 5 } },
+        user.accessToken,
+      );
+      expect(res.payload.result?.isError).toBeFalsy();
+      expect(res.payload.result?.structuredContent?.rowCount).toBeGreaterThan(0);
+    }
+
+    for (const scenario of COMPARE_SCENARIOS) {
+      const res = await mcpRequest<
+        ToolCallResult<{ companyId: string; scenario: CompareScenario }>
+      >(
+        "tools/call",
+        { name: "compare_designs", arguments: { scenario } },
+        user.accessToken,
+      );
+      expect(res.payload.result?.isError).toBeFalsy();
+    }
+
+    expect(recorded.every((entry) => entry.orgId === user.orgId)).toBe(true);
+    expect(txEvents.every((ev) => ev.orgId === user.orgId && ev.status === "committed")).toBe(
+      true,
+    );
+  });
+
+  it("pages through orders with list_orders filters and opaque cursor pagination", async () => {
+    const { runner } = createMockTenantRunner();
+    setTestTenantTxOverride(runner);
+
+    const user = await authenticateUserViaOAuth({
+      name: "Sana Malik",
+      email: "sana@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+    });
+
+    const page1 = await mcpRequest<
+      ToolCallResult<{
+        count: number;
+        hasMore: boolean;
+        nextCursor: string | null;
+        orders: Array<{ orderId: string; orderDate: string }>;
+      }>
+    >(
+      "tools/call",
+      { name: "list_orders", arguments: { limit: 2 } },
+      user.accessToken,
+    );
+    expect(page1.payload.result?.isError).toBeFalsy();
+    const s1 = page1.payload.result?.structuredContent!;
+    expect(s1.count).toBe(2);
+    expect(s1.hasMore).toBe(true);
+    expect(s1.nextCursor).toBeTruthy();
+    expect(s1.orders.map((o) => o.orderId)).toEqual(["ord_2025_032", "ord_2025_030"]);
+
+    const page2 = await mcpRequest<
+      ToolCallResult<{
+        count: number;
+        hasMore: boolean;
+        nextCursor: string | null;
+        orders: Array<{ orderId: string }>;
+      }>
+    >(
+      "tools/call",
+      { name: "list_orders", arguments: { limit: 2, cursor: s1.nextCursor! } },
+      user.accessToken,
+    );
+    const s2 = page2.payload.result?.structuredContent!;
+    expect(s2.count).toBe(2);
+    expect(s2.hasMore).toBe(true);
+    expect(s2.orders.map((o) => o.orderId)).toEqual(["ord_2025_028", "ord_2025_026"]);
+
+    const filtered = await mcpRequest<
+      ToolCallResult<{ count: number; orders: Array<{ orderId: string }> }>
+    >(
+      "tools/call",
+      {
+        name: "list_orders",
+        arguments: {
+          customerId: "cust_001",
+          productId: "prod_chai_bulk",
+          startDate: "2025-01-01",
+          endDate: "2025-12-31",
+        },
+      },
+      user.accessToken,
+    );
+    expect(filtered.payload.result?.structuredContent?.orders.map((o) => o.orderId)).toEqual([
+      "ord_2025_011",
+    ]);
+
+    const badRange = await mcpRequest<ToolCallResult>(
+      "tools/call",
+      {
+        name: "list_orders",
+        arguments: { startDate: "2025-12-31", endDate: "2025-01-01" },
+      },
+      user.accessToken,
+    );
+    expect(badRange.payload.result?.isError).toBe(true);
+    expect(badRange.payload.result?.content[0]?.text).toContain("startDate");
+
+    const badCursor = await mcpRequest<ToolCallResult>(
+      "tools/call",
+      { name: "list_orders", arguments: { cursor: "not-valid-base64!!!" } },
+      user.accessToken,
+    );
+    expect(badCursor.payload.result?.isError).toBe(true);
+    expect(badCursor.payload.result?.content[0]?.text).toContain("cursor");
+  });
+
+  it("returns budgeted sales summaries by month, product, and customer", async () => {
+    const { runner } = createMockTenantRunner();
+    setTestTenantTxOverride(runner);
+
+    const user = await authenticateUserViaOAuth({
+      name: "Omar Farooq",
+      email: "omar@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+    });
+
+    for (const groupBy of ["month", "product", "customer"] as const) {
+      const res = await mcpRequest<
+        ToolCallResult<{
+          groupBy: string;
+          rowCount: number;
+          hasMore: boolean;
+          rows: unknown[];
+        }>
+      >(
+        "tools/call",
+        { name: "get_sales_summary", arguments: { groupBy, limit: 1 } },
+        user.accessToken,
+      );
+      expect(res.payload.result?.isError).toBeFalsy();
+      expect(res.payload.result?.structuredContent?.groupBy).toBe(groupBy);
+      expect(res.payload.result?.structuredContent?.rowCount).toBe(1);
+      if (groupBy === "month" || groupBy === "product") {
+        expect(res.payload.result?.structuredContent?.hasMore).toBe(true);
+      }
+    }
+  });
+
+  it("creates orders transactionally for member/admin with sales:write, copying catalog_price into unit_price", async () => {
+    const mock = createMockTenantRunner();
+    setTestTenantTxOverride(mock.runner);
+
+    const admin = await authenticateUserViaOAuth({
+      name: "Admin Creator",
+      email: "creator-admin@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+    });
+
+    // Demote to regular member -> members with sales:write can still create orders.
+    await env.AUTH_DB.prepare(
+      `UPDATE "member" SET "role" = 'member' WHERE "organizationId" = ? AND "userId" = ?`,
+    )
+      .bind(admin.orgId, admin.userId)
+      .run();
+
+    const created = await mcpRequest<
+      ToolCallResult<{
+        orderId: string;
+        orderTotal: number;
+        items: Array<{ productId: string; unitPrice: number; lineTotal: number }>;
+      }>
+    >(
+      "tools/call",
+      {
+        name: "create_order",
+        arguments: {
+          customerId: "cust_001",
+          orderDate: "2026-01-15",
+          items: [
+            { productId: "prod_chai_bulk", quantity: 2 },
+            { productId: "prod_basmati_25kg", quantity: 3 },
+          ],
+        },
+      },
+      admin.accessToken,
+    );
+    expect(created.payload.result?.isError).toBeFalsy();
+    const out = created.payload.result?.structuredContent!;
+    expect(out.orderId).toMatch(/^ord_/);
+    // 2 * 84 + 3 * 48 = 168 + 144 = 312
+    expect(out.orderTotal).toBe(312);
+    expect(out.items[0]?.unitPrice).toBe(84);
+    expect(out.items[1]?.unitPrice).toBe(48);
+    expect(mock.txEvents.at(-1)).toEqual({ orgId: admin.orgId, status: "committed" });
+
+    // Unknown customer returns a clean recoverable error without touching orders.
+    const badCust = await mcpRequest<ToolCallResult>(
+      "tools/call",
+      {
+        name: "create_order",
+        arguments: {
+          customerId: "cust_missing",
+          items: [{ productId: "prod_chai_bulk", quantity: 1 }],
+        },
+      },
+      admin.accessToken,
+    );
+    expect(badCust.payload.result?.isError).toBe(true);
+    expect(badCust.payload.result?.content[0]?.text).toBe(
+      'Customer "cust_missing" was not found for your company.',
+    );
+
+    // Unknown product returns a clean recoverable error.
+    const badProd = await mcpRequest<ToolCallResult>(
+      "tools/call",
+      {
+        name: "create_order",
+        arguments: {
+          customerId: "cust_001",
+          items: [{ productId: "prod_missing", quantity: 1 }],
+        },
+      },
+      admin.accessToken,
+    );
+    expect(badProd.payload.result?.isError).toBe(true);
+    expect(badProd.payload.result?.content[0]?.text).toBe(
+      'Product "prod_missing" was not found for your company.',
+    );
+
+    // Duplicate product lines are rejected cleanly before touching the DB.
+    const dupProd = await mcpRequest<ToolCallResult>(
+      "tools/call",
+      {
+        name: "create_order",
+        arguments: {
+          customerId: "cust_001",
+          items: [
+            { productId: "prod_chai_bulk", quantity: 1 },
+            { productId: "prod_chai_bulk", quantity: 2 },
+          ],
+        },
+      },
+      admin.accessToken,
+    );
+    expect(dupProd.payload.result?.isError).toBe(true);
+    expect(dupProd.payload.result?.content[0]?.text).toContain("Duplicate product");
+
+    // Rejects unexpected fields like orgId or unitPrice via z.strictObject.
+    const extraField = await mcpRequest<ToolCallResult>(
+      "tools/call",
+      {
+        name: "create_order",
+        arguments: {
+          customerId: "cust_001",
+          orgId: "org_other",
+          items: [{ productId: "prod_chai_bulk", quantity: 1 }],
+        },
+      },
+      admin.accessToken,
+    );
+    expect(extraField.payload.error || extraField.payload.result?.isError).toBeTruthy();
+  });
+
+  it("rolls back the entire transaction if inserting an order_item fails", async () => {
+    const mock = createMockTenantRunner({ failOnOrderItemInsert: true });
+    setTestTenantTxOverride(mock.runner);
+
+    const user = await authenticateUserViaOAuth({
+      name: "Rollback Tester",
+      email: "rollback@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+    });
+
+    // Populate the in-memory company seed via a read before measuring order count.
+    await mcpRequest<ToolCallResult>(
+      "tools/call",
+      { name: "list_orders", arguments: {} },
+      user.accessToken,
+    );
+
+    const beforeCount = mock.orders.length;
+    const res = await mcpRequest<ToolCallResult>(
+      "tools/call",
+      {
+        name: "create_order",
+        arguments: {
+          customerId: "cust_001",
+          items: [{ productId: "prod_chai_bulk", quantity: 1 }],
+        },
+      },
+      user.accessToken,
+    );
+    expect(res.payload.result?.isError).toBe(true);
+    expect(res.payload.result?.content[0]?.text).not.toContain("postgresql://");
+    expect(mock.orders.length).toBe(beforeCount);
+    expect(mock.txEvents.at(-1)?.status).toBe("rolled_back");
+  });
+
+  it("isolates Company A from Company B and shows a helpful seed note for unseeded companies", async () => {
+    const companyA = await authenticateUserViaOAuth({
+      name: "Company A Owner",
+      email: "owner-a@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+    });
+    const companyB = await authenticateUserViaOAuth({
+      name: "Company B Owner",
+      email: "owner-b@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+    });
+    expect(companyA.orgId).not.toBe(companyB.orgId);
+
+    const { runner } = createMockTenantRunner({
+      seededOrgIds: new Set([companyA.orgId]),
+    });
+    setTestTenantTxOverride(runner);
+
+    const resA = await mcpRequest<ToolCallResult<{ count: number }>>(
+      "tools/call",
+      { name: "list_orders", arguments: {} },
+      companyA.accessToken,
+    );
+    expect(resA.payload.result?.structuredContent?.count).toBeGreaterThan(0);
+
+    const resB = await mcpRequest<ToolCallResult<{ count: number; note?: string }>>(
+      "tools/call",
+      { name: "list_orders", arguments: {} },
+      companyB.accessToken,
+    );
+    expect(resB.payload.result?.isError).toBeFalsy();
+    expect(resB.payload.result?.structuredContent?.count).toBe(0);
+    expect(resB.payload.result?.structuredContent?.note).toContain(
+      `npm run db:seed-company -- ${companyB.orgId}`,
+    );
+  });
+
+  it("returns a clean recoverable error without leaking connection strings when Postgres fails", async () => {
+    const { runner } = createMockTenantRunner({ failOnQuery: true });
+    setTestTenantTxOverride(runner);
+
+    const user = await authenticateUserViaOAuth({
+      name: "Error Test",
+      email: "err@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+    });
+
+    const { payload } = await mcpRequest<ToolCallResult>(
+      "tools/call",
+      { name: "answer_business_question", arguments: { question: "monthly_revenue" } },
+      user.accessToken,
+    );
+    expect(payload.result?.isError).toBe(true);
+    const errorText = payload.result?.content[0]?.text ?? "";
+    expect(errorText).toContain("monthly_revenue");
+    expect(errorText).not.toContain("postgresql://");
+    expect(errorText).not.toContain("secret");
+  });
+});
+
+describe("OAuth scope enforcement & live D1 role checks", () => {
+  it("refuses create_order when token only has sales:read and refuses reads without sales:read", async () => {
+    const { runner, recorded } = createMockTenantRunner();
+    setTestTenantTxOverride(runner);
+
+    const readOnlyUser = await authenticateUserViaOAuth({
+      name: "Read Only User",
+      email: "readonly@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+      scope: "openid profile email sales:read",
+    });
+
+    const writeAttempt = await mcpRequest<ToolCallResult>(
+      "tools/call",
+      {
+        name: "create_order",
+        arguments: {
+          customerId: "cust_001",
+          items: [{ productId: "prod_chai_bulk", quantity: 1 }],
+        },
+      },
+      readOnlyUser.accessToken,
+    );
+    expect(writeAttempt.payload.result?.isError).toBe(true);
+    expect(writeAttempt.payload.result?.content[0]?.text).toContain("sales:write");
+    expect(recorded.length).toBe(0);
+
+    const noScopeUser = await authenticateUserViaOAuth({
+      name: "Minimal Scope",
+      email: "minimal@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+      scope: "openid profile email",
+    });
+
+    const readAttempt = await mcpRequest<ToolCallResult>(
+      "tools/call",
+      { name: "describe_schema", arguments: {} },
+      noScopeUser.accessToken,
+    );
+    expect(readAttempt.payload.result?.isError).toBe(true);
+    expect(readAttempt.payload.result?.content[0]?.text).toContain("sales:read");
+    expect(recorded.length).toBe(0);
+  });
+
+  it("enforces live D1 admin role for list_company_members and immediate removal revocation", async () => {
+    const { runner } = createMockTenantRunner();
+    setTestTenantTxOverride(runner);
+
+    const admin = await authenticateUserViaOAuth({
+      name: "Admin User",
+      email: "admin@stockroom-test.pk",
+      password: "StrongPassword!123",
+      mode: "signup",
+    });
+
+    const okCall = await mcpRequest<
+      ToolCallResult<{ companyId: string; count: number }>
+    >(
+      "tools/call",
+      { name: "list_company_members", arguments: {} },
+      admin.accessToken,
+    );
+    expect(okCall.payload.result?.isError).toBeFalsy();
+    expect(okCall.payload.result?.structuredContent?.companyId).toBe(admin.orgId);
+
+    await env.AUTH_DB.prepare(
+      `UPDATE "member" SET "role" = 'member' WHERE "organizationId" = ? AND "userId" = ?`,
+    )
+      .bind(admin.orgId, admin.userId)
+      .run();
+
+    const demotedCall = await mcpRequest<ToolCallResult>(
+      "tools/call",
+      { name: "list_company_members", arguments: {} },
+      admin.accessToken,
+    );
+    expect(demotedCall.payload.result?.isError).toBe(true);
+    expect(demotedCall.payload.result?.content[0]?.text).toContain(
+      "Admin role required",
+    );
+
+    await env.AUTH_DB.prepare(
+      `DELETE FROM "member" WHERE "organizationId" = ? AND "userId" = ?`,
+    )
+      .bind(admin.orgId, admin.userId)
+      .run();
+
+    const removedRes = await SELF.fetch(MCP_RESOURCE, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        Authorization: `Bearer ${admin.accessToken}`,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 99, method: "tools/list" }),
+    });
+    expect(removedRes.status).toBe(403);
+  });
+});

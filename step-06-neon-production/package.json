@@ -1,0 +1,36 @@
+{
+  "name": "learn-mcp-step-06",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "typecheck": "wrangler types && tsc",
+    "deploy": "wrangler deploy",
+    "auth:migrate:local": "wrangler d1 migrations apply learn-mcp-step-06-auth --local",
+    "auth:migrate:remote": "wrangler d1 migrations apply learn-mcp-step-06-auth --remote",
+    "db:migrate": "node db/migrate.ts",
+    "db:seed-company": "node db/seed-company.ts",
+    "db:check-queries": "node db/check-queries.ts",
+    "test:rls": "vitest run --config vitest.rls.config.ts"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "1.7.29",
+    "@better-auth/mcp": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.34.1",
+    "better-auth": "1.7.29",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.1",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "typescript": "7.0.2",
+    "vitest": "4.1.12",
+    "wrangler": "4.169.1"
+  }
+}
