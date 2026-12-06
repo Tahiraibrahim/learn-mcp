@@ -1,0 +1,24 @@
+# Copy this file to .dev.vars (gitignored) for local development (`npm run dev`),
+# migrations (`npm run db:migrate`, `npm run db:migrate:all`), company seeding
+# (`npm run db:seed-company`), and the real-Neon RLS test suite (`npm run test:rls`).
+# NEVER commit .dev.vars or real secrets/connection strings to git.
+#
+# Generate a local auth secret with:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+#
+# For production, set only BETTER_AUTH_SECRET via Wrangler (Hyperdrive carries
+# the pooled Neon connector connection strings — no DATABASE_URL Worker secret):
+#   npx wrangler secret put BETTER_AUTH_SECRET
+
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-secret
+BETTER_AUTH_URL=http://localhost:8787
+
+# Local Hyperdrive binding connection strings (least-privilege `stockroom_app` role,
+# password required, NEVER put in wrangler.jsonc):
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_app:PASSWORD@HOST/neondb?sslmode=require
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgresql://stockroom_app:PASSWORD@ENTERPRISE_HOST/neondb?sslmode=require
+
+# Owner-role connection strings for migrations (`db:migrate`, `db:migrate:all`),
+# company seeding (`db:seed-company`), and the real-Neon RLS test suite (`test:rls`):
+NEON_OWNER_DATABASE_URL=postgresql://OWNER_USER:PASSWORD@HOST/neondb?sslmode=require
+NEON_ENTERPRISE_OWNER_DATABASE_URL=postgresql://OWNER_USER:PASSWORD@ENTERPRISE_HOST/neondb?sslmode=require

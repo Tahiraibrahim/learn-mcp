@@ -1,0 +1,52 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-07",
+	"main": "src/index.ts",
+	// workerd@1.20261127.1 supports compatibility dates up to 2026-12-04.
+	"compatibility_date": "2026-12-04",
+	// global_fetch_strictly_public blocks outbound fetch() to private/loopback
+	// IPs when resolving Client ID Metadata Documents (CIMD). Node.js APIs are
+	// enabled by default since compatibility_date 2026-08-04.
+	"compatibility_flags": [
+		"global_fetch_strictly_public"
+	],
+	"observability": {
+		"enabled": true
+	},
+	"vars": {
+		// Production Worker origin. For local dev, override BETTER_AUTH_URL=http://localhost:8787 in .dev.vars.
+		"BETTER_AUTH_URL": "https://learn-mcp-step-07.tahiraibrahim.workers.dev"
+	},
+	// Cloudflare D1 is used for Better Auth (users, sessions, organizations, OAuth)
+	// and tenant routing metadata (`tenants` table) only.
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-07-auth",
+			"database_id": "1a3b30ce-ccb9-493d-8da6-761007114000",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Workers KV caches per-company settings under tenantKey(ctx, "settings") -> org:<orgId>:settings.
+	"kv_namespaces": [
+		{
+			"binding": "TENANT_KV",
+			"id": "8c12ee290cad46f49836ca6ec5924eda"
+		}
+	],
+	// Cloudflare Hyperdrive pools connections to Neon Serverless Postgres using
+	// least-privilege `stockroom_app` (NOBYPASSRLS, query caching OFF):
+	// - HYPERDRIVE: shared-tier `step-07` Neon branch
+	// - HYPERDRIVE_ENTERPRISE: dedicated enterprise Neon database (`step-07-enterprise`)
+	// Never put localConnectionString in wrangler.jsonc — use .dev.vars instead.
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "2b375e99081b42f2b15dc36d6c05a2cf"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			"id": "84c74e56b23542fe9e5c23a11536e889"
+		}
+	]
+}
