@@ -1,0 +1,44 @@
+{
+  "companies": [
+    {
+      "key": "alpha",
+      "defaultOrgId": "org_demo_stockroom",
+      "companyName": "Alpha Distributors",
+      "folder": "alpha-distributors",
+      "documents": [
+        {
+          "documentId": "discounts.md",
+          "title": "Alpha Distributors Sales Discount Policy"
+        },
+        {
+          "documentId": "returns.md",
+          "title": "Alpha Distributors Returns & Refunds Policy"
+        },
+        {
+          "documentId": "credit_terms.md",
+          "title": "Alpha Distributors Credit Terms Policy"
+        }
+      ]
+    },
+    {
+      "key": "beta",
+      "defaultOrgId": "org_beta_retail",
+      "companyName": "Beta Retail",
+      "folder": "beta-retail",
+      "documents": [
+        {
+          "documentId": "discounts.md",
+          "title": "Beta Retail Sales Discount Policy"
+        },
+        {
+          "documentId": "returns.md",
+          "title": "Beta Retail Returns & Refunds Policy"
+        },
+        {
+          "documentId": "credit_terms.md",
+          "title": "Beta Retail Credit Terms Policy"
+        }
+      ]
+    }
+  ]
+}

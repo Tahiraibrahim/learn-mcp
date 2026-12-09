@@ -1,0 +1,57 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-08",
+	"main": "src/index.ts",
+	// workerd@1.20261127.1 supports compatibility dates up to 2026-12-04.
+	"compatibility_date": "2026-12-04",
+	// global_fetch_strictly_public blocks outbound fetch() to private/loopback
+	// IPs when resolving Client ID Metadata Documents (CIMD). Node.js APIs are
+	// enabled by default since compatibility_date 2026-08-04.
+	"compatibility_flags": [
+		"global_fetch_strictly_public"
+	],
+	"observability": {
+		"enabled": true
+	},
+	"vars": {
+		// Production Worker origin. For local dev, override BETTER_AUTH_URL=http://localhost:8787 in .dev.vars.
+		"BETTER_AUTH_URL": "https://learn-mcp-step-08.tahiraibrahim.workers.dev"
+	},
+	// Workers AI binding used by the Worker to generate 1,024-dimensional
+	// @cf/baai/bge-m3 embeddings for policy search, product search, and admin ingestion.
+	"ai": {
+		"binding": "AI"
+	},
+	// Cloudflare D1 is used for Better Auth (users, sessions, organizations, OAuth)
+	// and tenant routing metadata (`tenants` table) only.
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-08-auth",
+			"database_id": "8ca0101e-8fad-41a3-abc2-1e99da869168",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Workers KV caches per-company settings under tenantKey(ctx, "settings") -> org:<orgId>:settings.
+	"kv_namespaces": [
+		{
+			"binding": "TENANT_KV",
+			"id": "73a679aa3e3947db9ff9ae0d4334cbfe"
+		}
+	],
+	// Cloudflare Hyperdrive pools connections to Neon Serverless Postgres using
+	// least-privilege `stockroom_app` (NOBYPASSRLS, query caching OFF):
+	// - HYPERDRIVE: shared-tier `step-08` Neon branch
+	// - HYPERDRIVE_ENTERPRISE: dedicated enterprise Neon database (`step-08-enterprise`)
+	// Never put localConnectionString in wrangler.jsonc — use .dev.vars instead.
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "5d9783fc47464cf0baf99d5289711d5b"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			"id": "896d0aa4255b4fa7befe8a5bcd9db7e9"
+		}
+	]
+}
