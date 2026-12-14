@@ -89,6 +89,14 @@ You don't need to read this whole guide now. Do these five things, and come back
 
 # Part 1: The bootcamp and how classes work
 
+## The big idea: outcome as a service
+
+Clients don't pay for software. They pay for work that is done, and done right. In a [short keynote](https://www.facebook.com/share/v/1FLUJtzSXp/) in December 2026, the innovation strategist Shawn Kanungo put it this way: "SaaS is dead," and "long live outcome as a service." It is one speaker's view, not proof, but it is the economic theme of *The AI Agent Factory* and of this bootcamp. The book's [outcome as a service](https://agentfactory.panaversity.org/from-skills-to-income/sell-the-work-not-the-software/#outcome-as-a-service-the-theme-of-this-book) section makes the full case.
+
+> **AI Workers are the means. Trusted outcomes are the value. Human accountability is the foundation.**
+
+In this bootcamp you build the rails that outcomes run on: a headless MCP server that Claude and ChatGPT use for the user, with an MCP App screen only where a person needs to see or decide something. Stockroom sells sales questions answered and orders handled, not another tool to click through. Programming isn't over: Claude writes most of the code, and you specify it, shape its architecture and check it.
+
 ## What a bootcamp is
 
 A bootcamp is a hands-on training program in which you learn a practical skill by doing real work, step by step, instead of listening to lectures. A course teaches you *about* a subject; a bootcamp makes you *able to do* it, and asks you to prove it with work you built.
@@ -103,6 +111,16 @@ This bootcamp, **Build and Sell MCP Apps**, teaches developers to build **remote
 - **Proof, not attendance.** Each step is graded on the code you commit, the server you deployed and screenshots from both clients. You record short defences of your code at six milestones, build a capstone, and prepare for **PCDV-F** (Panaversity) and Anthropic's **CCDV-F**.
 
 Why a bootcamp, and not just the book? Reading about MCP gives you the words, but not the skill of building a server a client can trust. You learn that only by building, breaking and fixing one.
+
+## How you learn: Read, Build, Defend
+
+This bootcamp is taught with the **Panaversity AI Learning Framework (PALF): Read, Build, Defend**:
+
+- **Read** the book at home, before class, for understanding.
+- **Build** the step in class and at home, in your own fork, for skill.
+- **Defend** your work, through project defences, AI-free challenges and grading against a public rubric, for proof.
+
+That is why the classes follow the steps, not the book's chapters. The reading moves home, and class time goes to building, where the instructor helps most. Come to class having read, or you will spend it catching up instead of building. [The Panaversity AI Learning Framework](ai-learning-framework.md) explains each stage for this bootcamp.
 
 ## Our philosophy: learn by doing
 
@@ -156,7 +174,7 @@ The top row is set up once, in class 1. The bottom row repeats for every step, a
 2. **Clone your fork to your computer.** In GitHub Desktop, choose **File → Clone Repository**, pick `<your-username>/learn-mcp` (yours, not panaversity's), and click **Clone**. If asked how you'll use the fork, choose **For my own purposes**.
 3. **Create a Claude project on that folder.** In Claude Desktop, create a project, add your local `learn-mcp` folder (the repo root) and your GitHub fork, and write the project instructions: *Work in my local clone of learn-mcp. Read AGENTS.md first. Never commit or push: I review, commit and push in GitHub Desktop.*
 4. **Add the bootcamp's skills to your Claude account,** because project threads don't load a repo's skills: install Anthropic's `mcp-server-dev` plugin under **Customize → Plugins**, or upload the skills under **Customize → Skills** ([Built-in skills](../README.md#built-in-skills)).
-5. **Give Claude the least access it needs.** Let routine commands (`npm install`, `npm test`, `npm run dev`) run, and approve anything else yourself. Always refuse a `git push`, and any `wrangler deploy` or `wrangler secret put` the step's prompt didn't ask for. Use Cloudflare, Neon and Stripe accounts made for the bootcamp.
+5. **Give Claude the least access it needs.** Let routine commands (`npm install`, `npm test`, `npm run dev`) run, and approve anything else yourself. Always refuse a `git push`, and any `cf deploy` or `cf workers secrets` command (or the older `wrangler deploy`) the step's prompt didn't ask for. Use Cloudflare, Neon and Stripe accounts made for the bootcamp.
 
 **Then, for every step:**
 
@@ -176,14 +194,14 @@ Your work stays in your own fork. Never open a pull request to the bootcamp's re
 - **In class, you build.** You plan the step with Claude in your own thread, read the plan, build it, and check it in the MCP Inspector and in Claude. The instructor shows how to check: read the schema and the SQL yourself, call the server directly, plant a bug and see a test catch it, and act as another company.
 - **Peer check: try to break a classmate's server.** You swap seats: call your classmate's deployed server in the Inspector, try a wrong input, try to reach another company's data, and read their diff. Tell them what you found before they commit.
 - **The class works through a few practice questions together.** The instructor picks homework questions that students find hard and explains the deciding clue in each.
-- **Every class ends with a commit.** Nobody leaves until the work done in class is checked, committed and pushed in GitHub Desktop. Each finished step is tagged `step-NN-done`.
+- **Every class ends with a check and a commit.** Before the class ends, check, commit and push the work done in class in GitHub Desktop where you can. If you need more time, agree a completion plan with your instructor. Each finished step is tagged `step-NN-done`.
 - **The rest is done at home:** what the class didn't finish, the ChatGPT test and screenshots, the step's practice questions without AI, the reflection in `NOTES.md`, and the reading for the next class.
 - **Help fades as your skill grows.** In classes 1 to 4 the instructor runs the first prompt of each step and reviews the plan with you on the projector. In classes 5 to 10 you run the prompts and the instructor reviews your plans. In classes 11 to 13 you challenge and adapt the prompts, and in classes 14 and 15 you work on your own, from a brief.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/class-rhythm-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="../assets/class-rhythm-light.png">
-  <img src="../assets/class-rhythm-light.png" alt="One class: read the Learn first lessons at home; in class, plan the step with Claude, build it, check it in the MCP Inspector and in Claude, and let a classmate try to break it; nobody leaves until the work is committed and pushed; after class, finish the step, test it in ChatGPT, answer the practice questions without AI and write the reflection. The instructor's help fades: shown prompts in classes 1 to 4, your own runs in 5 to 10, adapted prompts in 11 to 13, on your own in 14 and 15." width="100%">
+  <img src="../assets/class-rhythm-light.png" alt="One class: read the Learn first lessons at home; in class, plan the step with Claude, build it, check it in the MCP Inspector and in Claude, and let a classmate try to break it; the class ends with a check, a commit and a push, or an agreed completion plan; after class, finish the step, test it in ChatGPT, answer the practice questions without AI and write the reflection. The instructor's help fades: shown prompts in classes 1 to 4, your own runs in 5 to 10, adapted prompts in 11 to 13, on your own in 14 and 15." width="100%">
 </picture>
 
 **ChatGPT is required, and usually done at home.** Unlike the first bootcamp, working in ChatGPT is worth 2 of each step's 10 points, because client apps must work in both. Class time tests in Claude; you connect the same server in ChatGPT at home. For an extension a client doesn't support yet, record the support status in `NOTES.md` and show the fallback working.
@@ -372,7 +390,7 @@ Every class uses Claude Pro (Claude Code in your project), or the free route. A 
 | Claude can't see the folder | The folder isn't added to the project, or you added a step folder | Add the repo root `learn-mcp` to the project |
 | `/build-mcp-server` isn't listed when you type `/` | The skills aren't on your Claude account | Install the `mcp-server-dev` plugin or upload the skills ([Built-in skills](../README.md#built-in-skills)) |
 | Claude suggests `McpAgent` or `@modelcontextprotocol/sdk` | Older tutorials in its training | Follow the step: `createMcpHandler` and SDK v2. Where a skill and a step disagree, follow the step |
-| `wrangler deploy` asks you to log in | Wrangler isn't signed in to Cloudflare | Run `npx wrangler login` yourself and approve it in the browser |
+| `cf deploy` asks you to sign in | `cf` isn't signed in to Cloudflare (it doesn't reuse a Wrangler login) | Ask Claude to run `npx cf auth login`, then approve it in your browser ([Let Claude Run the Cloudflare CLI](cloudflare-cli-with-your-agent.md)) |
 | Claude can't add the connector | The Free plan already has one custom connector | Remove the old connector first, or use a paid plan |
 | Push is rejected because the fork is behind | The bootcamp was updated since you cloned | **Sync fork** on GitHub, then **Fetch origin** and **Pull origin**, then push |
 
@@ -885,7 +903,7 @@ Help me understand the problem and guide me through fixing it, one step at a tim
 ## Rules
 
 - **You keep the code, not Claude.** Claude never commits or pushes; you read every change and commit it yourself.
-- **No secrets in git.** Keys go in `.dev.vars` (never committed) and `wrangler secret put`. If you commit one, rotate it first, then clean it up.
+- **No secrets in git.** Keys go in `.dev.vars` (never committed) and Worker secrets (`cf workers secrets update`). If you commit one, rotate it first, then clean it up.
 - **Bootcamp accounts only.** Use Cloudflare, Neon and Stripe (test mode) accounts made for the bootcamp, never a client's or an employer's.
 - **Never paste a sample exam or mock question into an AI.**
 - **Never open a pull request** to the bootcamp's repository. Your work stays in your fork; questions go in an issue.

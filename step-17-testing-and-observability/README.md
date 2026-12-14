@@ -17,6 +17,10 @@ This bootcamp is the hands-on companion to [The AI Agent Factory](https://agentf
 - [15.10 Architecture is the control](https://agentfactory.panaversity.org/building-ai-workers/code-review/architecture-is-the-control/). When agents write most of the code, you govern the shape of the system with boundaries and checks that block.
 - *Optional:* [16.8 Watching it run: telemetry](https://agentfactory.panaversity.org/building-ai-workers/skills-and-plugins/watching-it-run/). Telemetry for skills.
 
+**Optional reading.** Not required, and it adds nothing to the submission checklist:
+
+- [Software Factories, Light and Dark](https://addyo.substack.com/p/software-factories-light-and-dark) (Addy Osmani, July 2026; one practitioner's view, not a study). Osmani argues that checking code, not writing it, limits how much autonomy an agent should get: give a loop only "as much autonomy as you can cheaply and reliably verify." He recommends types, test seams and clear boundaries to help catch mistakes. This step puts part of that argument into practice with tests, evals and an architecture check. Those checks give you evidence, not a guarantee. The article doesn't change what you build.
+
 **Official docs.** Keep these open while you build:
 
 - [Cloudflare Workers: Vitest integration](https://developers.cloudflare.com/workers/testing/vitest-integration/). Running tests inside the Workers runtime, with bindings.
@@ -124,7 +128,7 @@ Write the failure the check printed in `NOTES.md`. If it did not fail, the check
 **7. Run it in CI and deploy.**
 
 ```text
-Add a CI workflow that runs the tests and scripts/check-architecture.sh on every push. Deploy, trigger a few tool calls from Claude and ChatGPT, and show me the logs, a trace and the metrics for them in the Cloudflare dashboard.
+Add a CI workflow that runs the tests and scripts/check-architecture.sh on every push. Deploy, trigger a few tool calls from Claude and ChatGPT, and show me the logs, a trace and the metrics for them with cf (npx cf o11y telemetry query, and npx cf observability tail for live logs).
 ```
 
 ## Testing targets

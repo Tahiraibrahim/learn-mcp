@@ -90,7 +90,7 @@ Tags are final: never move or delete a tag you have pushed, because the grader m
 
 ## 7. Keep secrets out of git
 
-- Store secrets with `wrangler secret put`, and keep local values in `.dev.vars`. The repo's `.gitignore` already keeps `.dev.vars`, `node_modules/` and `.wrangler/` out of git, so don't remove those lines.
+- Store secrets with `cf workers secrets update`, and keep local values in `.dev.vars`. The repo's `.gitignore` already keeps `.dev.vars`, `node_modules/`, `.cloudflare/` and `.wrangler/` out of git, so don't remove those lines.
 - Never commit `.dev.vars`, API keys, database connection strings or tokens. Commit a `.dev.vars.example` with placeholder values instead.
 - If you commit a secret by accident, **rotate it right away** (create a new key or password). Deleting the commit isn't enough, because your fork is public.
 
@@ -100,7 +100,7 @@ You submit **once**, through the form, and your work is judged from your fork. S
 
 **📝 Submission form: [https://forms.gle/u1m8F7UjDJxk3J9M6](https://forms.gle/u1m8F7UjDJxk3J9M6)**
 
-Taking part in the [FDE Hackathon](docs/fde-hackathon.md)? This is the same form. Submissions close on **Sunday 13 December 2026, 11:59 PM (PKT)**.
+Taking part in the [FDE Hackathon](docs/fde-hackathon.md)? This is the same form. Submissions close on **Sunday 17 January 2027, 11:59 PM (PKT)**.
 
 **Before you submit, for every step you finished, your fork has:**
 
