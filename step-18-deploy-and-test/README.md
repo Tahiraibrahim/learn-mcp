@@ -113,7 +113,7 @@ Write a manual test plan as a markdown checklist covering every tool and widget 
 **6. Prepare the release.**
 
 ```text
-Create a release checklist covering versioning, changelog, gradual rollout, rollback and what to watch in the logs and traces after each release. Then do a practice rollback.
+Create a release checklist covering versioning, changelog, gradual rollout, rollback and what to watch in the logs and traces after each release. Add a release gate from docs/agentic-app-verification.md: before production, rerun the oracle comparison and the browser check on staging and update VERIFICATION.md for the commit being released. Then do a practice rollback.
 ```
 
 ## Testing targets
@@ -276,6 +276,7 @@ Submit through your **fork**, following [SUBMITTING.md](../SUBMITTING.md). ⛔ D
 - [ ] No secrets are committed (`.dev.vars.example` only)
 - [ ] The server is deployed to your own Cloudflare account and the `/mcp` URL works
 - [ ] Tenant isolation: the cross-tenant suite passes against staging before each production release, and no tenant data or settings are shared between environments
+- [ ] `VERIFICATION.md` is updated for the commit you released, with the oracle comparison and the browser check rerun on staging ([Agentic Application Verification](../docs/agentic-app-verification.md))
 - [ ] It works in claude.ai or Claude Desktop
 - [ ] It works in ChatGPT (custom MCP server)
 - [ ] Project defence recorded (up to five minutes: it works, one tool end to end, one tenant-isolation decision, one change you made; see [SUBMITTING.md](../SUBMITTING.md#10-defend-your-project)) and its link added to this step's NOTES.md
