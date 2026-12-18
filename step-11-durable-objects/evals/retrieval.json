@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "description": "Fixed retrieval evaluation set for Step 08: 12 policy questions (6 per company: 5 answered with exact documentId+line, 1 off-topic expecting abstain) plus 3 SKU/product-code benchmarks comparing vector-only vs. hybrid search.",
+  "policyQuestions": [
+    {
+      "id": "alpha-discount-15",
+      "company": "alpha",
+      "query": "Can I give a 15% discount to a new customer?",
+      "expected": {
+        "action": "cite",
+        "documentId": "discounts.md",
+        "line": 4
+      }
+    },
+    {
+      "id": "alpha-returns-opened",
+      "company": "alpha",
+      "query": "What is our returns rule for opened beverage cartons or cooking oil?",
+      "expected": {
+        "action": "cite",
+        "documentId": "returns.md",
+        "line": 4
+      }
+    },
+    {
+      "id": "alpha-returns-damage",
+      "company": "alpha",
+      "query": "How quickly must a customer report transit damage with photos?",
+      "expected": {
+        "action": "cite",
+        "documentId": "returns.md",
+        "line": 5
+      }
+    },
+    {
+      "id": "alpha-credit-net30",
+      "company": "alpha",
+      "query": "When does a wholesale buyer qualify for Net-30 credit terms and what is the cap?",
+      "expected": {
+        "action": "cite",
+        "documentId": "credit_terms.md",
+        "line": 4
+      }
+    },
+    {
+      "id": "alpha-credit-late-fee",
+      "company": "alpha",
+      "query": "What late fee applies to overdue balances past 30 days?",
+      "expected": {
+        "action": "cite",
+        "documentId": "credit_terms.md",
+        "line": 5
+      }
+    },
+    {
+      "id": "alpha-abstain-crypto",
+      "company": "alpha",
+      "query": "Do we support cryptocurrency payments or Bitcoin settlement?",
+      "expected": {
+        "action": "abstain"
+      }
+    },
+    {
+      "id": "beta-discount-15",
+      "company": "beta",
+      "query": "Can I give a 15% discount to a new customer?",
+      "expected": {
+        "action": "cite",
+        "documentId": "discounts.md",
+        "line": 5
+      }
+    },
+    {
+      "id": "beta-returns-cash-refund",
+      "company": "beta",
+      "query": "Can we issue a cash refund on unopened stock returned within 14 days?",
+      "expected": {
+        "action": "cite",
+        "documentId": "returns.md",
+        "line": 3
+      }
+    },
+    {
+      "id": "beta-returns-wrong-sku",
+      "company": "beta",
+      "query": "Who pays return shipping if Beta Retail shipped the wrong SKU?",
+      "expected": {
+        "action": "cite",
+        "documentId": "returns.md",
+        "line": 6
+      }
+    },
+    {
+      "id": "beta-credit-net15",
+      "company": "beta",
+      "query": "What credit terms and open balance limit apply to established Beta Retail accounts?",
+      "expected": {
+        "action": "cite",
+        "documentId": "credit_terms.md",
+        "line": 4
+      }
+    },
+    {
+      "id": "beta-credit-partial",
+      "company": "beta",
+      "query": "Do partial payments extend the Net-15 invoice due date?",
+      "expected": {
+        "action": "cite",
+        "documentId": "credit_terms.md",
+        "line": 6
+      }
+    },
+    {
+      "id": "beta-abstain-customs",
+      "company": "beta",
+      "query": "What is our international ocean freight customs brokerage fee?",
+      "expected": {
+        "action": "abstain"
+      }
+    }
+  ],
+  "skuBenchmarks": [
+    {
+      "id": "sku-chai-bulk",
+      "query": "SKU-CHAI_BULK",
+      "expectedProductId": "prod_chai_bulk"
+    },
+    {
+      "id": "sku-thermal-labels",
+      "query": "SKU-THERMAL_LABELS",
+      "expectedProductId": "prod_thermal_labels"
+    },
+    {
+      "id": "sku-gloves-box",
+      "query": "SKU-GLOVES_BOX",
+      "expectedProductId": "prod_gloves_box"
+    }
+  ]
+}
