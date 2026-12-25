@@ -22,6 +22,7 @@ This bootcamp is the hands-on companion to [The AI Agent Factory](https://agentf
 **Optional reading.** Not required, and it adds nothing to the submission checklist:
 
 - [Software Factories, Light and Dark](https://addyo.substack.com/p/software-factories-light-and-dark) (Addy Osmani, July 2026; one practitioner's view, not a study). Osmani argues that checking code, not writing it, limits how much autonomy an agent should get: give a loop only "as much autonomy as you can cheaply and reliably verify." He recommends types, test seams and clear boundaries to help catch mistakes. This step puts part of that argument into practice with tests, evals and an architecture check. Those checks give you evidence, not a guarantee. The article doesn't change what you build.
+- [The AI-native SDLC playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook) (Louis Claxton, Anthropic, August 2026; one vendor's view of its own products, not a study), its **Test** section. Claude checks its own work with tests and builds before a person looks, and "If a test fails, fix the code, not the test." A test can still be wrong: then Claude should say why, and you approve that change on its own, never as part of making the code pass. It also suggests a small eval set (20 to 50 tasks) that runs in CI whenever `CLAUDE.md`, skills or hooks change, with every production incident turned into a new eval. Compare that with the eval set you build in this step. The article doesn't change what you build.
 
 **Official docs.** Keep these open while you build:
 

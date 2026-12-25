@@ -106,7 +106,7 @@ Copy my step-17 code into step-18-deploy-and-test/ and set it up as a new step b
 **2. Plan the production setup.**
 
 ```text
-Plan a production setup for this server on Cloudflare: separate dev, staging and production environments, custom domain (declared under domains in cloudflare.config.ts, so cf deploy attaches it), secrets, separate D1 and Neon databases per environment, and the Durable Object, Queues and Workflow from steps 11 to 13 bound in each environment.
+Plan a production setup for this server on Cloudflare: separate dev, staging and production environments, custom domain (declared under domains in cloudflare.config.ts, so cf deploy attaches it), secrets, separate D1 and Neon databases per environment, and the Durable Object, Queues and Workflow from steps 11 to 13 bound in each environment. Write the plan to step-18-deploy-and-test/plan.md, and wait for me to read and approve it before you change anything.
 ```
 
 **3. Configure environments.**
