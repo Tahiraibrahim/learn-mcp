@@ -30,6 +30,27 @@ Our north star is **Generative UI + MCP**: AI-native apps built around intent ra
 
 This bootcamp is the hands-on companion to the book [The AI Agent Factory, Second Edition](https://agentfactory.panaversity.org/). **You learn by building.** The book teaches the concepts, and this bootcamp is where you practise them: every step ends with something you build, deploy and test yourself in Claude and ChatGPT. Each step's README starts with a **Learn first** section that links the book lessons to study before you build that step. Those lessons all come from **chapters 12 to 20** of the book. Steps 5 to 8 follow chapter 19 (Postgres, row-level security and pgvector on Neon) closely. Where those chapters don't cover a technology yet (Durable Objects, Queues, Workflows and the Events extension), the step says so and links the official docs instead. The book's [Practise in a bootcamp](https://agentfactory.panaversity.org/how-to-use-this-book/#practise-in-a-bootcamp) section explains why a bootcamp is worth your time and where this one fits beside the book.
 
+## Career Guide 2027: where this bootcamp can take you
+
+<a href="https://agentfactory.panaversity.org/career-guide/"><img src="assets/career-guide-2027.jpg" alt="Cover of the Career Guide 2027, Powerful Combinations for the AI Era: AI plus your field plus experience. An experienced professional, a young person with a laptop, and a parent with a child stand on a road that leads to a city at sunrise" width="720"></a>
+
+> **Make AI your foundation.**<br>
+> **Make domain expertise your specialization.**<br>
+> **Make experience your advantage.**<br>
+> **Make solving real problems your career.**
+
+Panaversity's free guide is for seasoned professionals, those starting their careers, and parents. Here it is in one minute:
+
+1. **What is changing.** AI now does the routine part of many jobs, and beginners feel it first. A degree alone is no longer enough, and neither is experience alone.
+2. **What to do about it.** Combine AI with a field you know well, then add experience.
+3. **How far to go.** Level 1 is using and managing AI in your own field, with no coding. It is for everyone. Level 2 is building AI that other people use.
+4. **Where it leads.** You can be excellent in your own profession, work with clients as an engineer, or start a company.
+5. **How to begin.** In 90 days, finish one small piece of work that another person uses. You can start free.
+
+**Where this bootcamp fits.** This bootcamp is where most **Level 2** learners begin. You build tools and apps that companies use inside Claude and ChatGPT. Do [AI at Work](https://github.com/panaversity/learn-ai-at-work) first if you are new to AI, and take the [readiness check](step-00-readiness-check/) to see whether you read code well enough to start.
+
+**[Read the Career Guide](https://agentfactory.panaversity.org/career-guide/)** or **[download the PDF](https://agentfactory.panaversity.org/downloads/career-guide.pdf)** to share with family and friends.
+
 ## What this bootcamp aims for
 
 > [!IMPORTANT]
@@ -263,7 +284,9 @@ Two more skills are the bootcamp's own, made for these steps. Add them to your C
 - **work-checker** checks a step before you commit it. Code checks the files, `NOTES.md`, secrets, what must never be committed, the bootcamp's stack and tenant-isolation rules and, in your project thread, runs the typecheck, the tests and the architecture check, and calls your deployed `/mcp` URL as a stranger would, to see that it answers and, from step 4, refuses anyone who hasn't signed in; then Claude reviews the step's submission checklist against your files and gives you leads with quotes. It never fixes your work or grades it. In the step's thread: `Use the work-checker skill to check my step 07 before I commit.` ([how it works](docs/work-checker.md))
 - **practice-questions** asks you a step's or a class's practice questions one at a time, gives the verdict only after you answer, explains why, and answers your questions; it also brings in the book's own lesson quizzes and can write new questions. It can also run step 24's Mock A and Mock B as timed 120-minute sittings with no help until the end (or you sit them on paper), but never the book's sample exam. In the chat tab: `Practice questions for step 7.` ([how it works](docs/practice-questions.md))
 
-Practice questions read the book from its website, so in **Settings → Capabilities**, allow network access for code with `agentfactory.panaversity.org` among the allowed domains (or all domains).
+You can also answer without any AI: [the practice pages](https://panaversity.github.io/learn-mcp/practice/) show each step's practice questions, and both mocks, with the case beside its questions.
+
+The practice-questions skill reads the book from its website, so in **Settings → Capabilities**, allow network access for code with `agentfactory.panaversity.org` among the allowed domains (or all domains).
 
 ## Roadmap
 
@@ -273,33 +296,35 @@ Each step lives in its own numbered directory and builds on the one before it. E
 
 Start with **Step 00: Are You Ready? Readiness Check**, a short self-check of the skills every step assumes (Git and GitHub, the terminal, reading TypeScript, HTTP and JSON, SQL basics, secrets and working with Claude in a Claude project). If you pass its seven checks, you go straight to step 1.
 
-| Step | Directory | Topic | Instructions |
-| --- | --- | --- | --- |
-| 0 | [`step-00-readiness-check/`](step-00-readiness-check/) | Are you ready? Readiness check: seven short tests, with book sections for any you don't pass. Not graded | ✅ Ready to build |
-| 1 | [`step-01-hello-world/`](step-01-hello-world/) | Hello world: a minimal remote MCP server on Cloudflare | ✅ Ready to build |
-| 2 | [`step-02-tool-design/`](step-02-tool-design/) | Designing good tools | ✅ Ready to build |
-| 3 | [`step-03-resources-and-prompts/`](step-03-resources-and-prompts/) | Resources and prompts: the other two MCP primitives, and when to use each instead of a tool | ✅ Ready to build |
-| 4 | [`step-04-auth/`](step-04-auth/) | Adding authorization with Better Auth and D1: sign-in, companies (tenants) and roles | ✅ Ready to build |
-| 5 | [`step-05-relational-databases/`](step-05-relational-databases/) | Relational databases with Neon: the server connects to Neon, and you design its sales schema through the first three normal forms, with read-only tools over it | ✅ Ready to build |
-| 6 | [`step-06-neon-production/`](step-06-neon-production/) | Production data tools on Neon: Hyperdrive, paginated and transactional tools, and row-level security | ✅ Ready to build |
-| 7 | [`step-07-multi-tenancy/`](step-07-multi-tenancy/) | Multi-tenant MCP servers and databases: isolation models, tenant context in every call, shared and dedicated databases, and cross-tenant tests | ✅ Ready to build |
-| 8 | [`step-08-semantic-search-pgvector/`](step-08-semantic-search-pgvector/) | Search by meaning with pgvector: tenant-scoped retrieval on Neon, answers that cite or abstain, and a question set in CI | ✅ Ready to build |
-| 9 | [`step-09-generative-ui-mcp-apps/`](step-09-generative-ui-mcp-apps/) | Generative UI with MCP Apps: fixed React widgets that tools return, with the model selecting which one to show | ✅ Ready to build |
-| 10 | [`step-10-skills-over-mcp/`](step-10-skills-over-mcp/) | Skills over MCP: a shared playbook plus skills built for each company, served from your signed-in server | ✅ Ready to build |
-| 11 | [`step-11-durable-objects/`](step-11-durable-objects/) | Per-user state with Durable Objects: draft orders and rate limits that stay consistent | ✅ Ready to build |
-| 12 | [`step-12-queues/`](step-12-queues/) | Background work with Queues: bulk imports processed in batches, with retries | ✅ Ready to build |
-| 13 | [`step-13-cloudflare-workflows/`](step-13-cloudflare-workflows/) | Durable jobs with Cloudflare Workflows: multi-step, retryable work that a tool starts and the model checks on | ✅ Ready to build |
-| 14 | [`step-14-tasks/`](step-14-tasks/) | Long-running work with Tasks | ✅ Ready to build |
-| 15 | [`step-15-events/`](step-15-events/) | Events | ✅ Ready to build |
-| 16 | [`step-16-security-hardening/`](step-16-security-hardening/) | Security hardening: threat model, token audience, least-privilege tools, elicitation confirmations, prompt injection, secrets and audit | ✅ Ready to build |
-| 17 | [`step-17-testing-and-observability/`](step-17-testing-and-observability/) | Testing, evals and observability: tests in the Workers runtime, a tool-selection eval set, logs and traces, and [verification](docs/agentic-app-verification.md) of the running app and its business answers | ✅ Ready to build |
-| 18 | [`step-18-deploy-and-test/`](step-18-deploy-and-test/) | Deploying and testing on claude.ai, Claude Desktop and ChatGPT | ✅ Ready to build |
-| 19 | [`step-19-generative-ui-dashboard/`](step-19-generative-ui-dashboard/) | Generative UI: an intent-driven dashboard, where the model composes a screen from approved widgets and fills it with Neon data | ✅ Ready to build |
-| 20 | [`step-20-billing-and-distribution/`](step-20-billing-and-distribution/) | Billing and distribution: Stripe plans, usage limits on every call, and listing in Claude's and ChatGPT's directories | ✅ Ready to build |
-| 21 | [`step-21-capstone-mcp-app/`](step-21-capstone-mcp-app/) | Capstone: a complete, client-ready MCP app (Stockroom, or your own client) built from the bootcamp's core plus the extras the client needs | ✅ Ready to build |
-| 22 | [`step-22-know-the-exam/`](step-22-know-the-exam/) | Know the exam: the Connector Exam and CCDV-F, the blueprint mapped to your fork, a TypeScript scorer for the practice questions, and a first timed sitting of the book's Connector sample exam | ✅ Ready to build |
-| 23 | [`step-23-revise-weak-domains/`](step-23-revise-weak-domains/) | Revise your weak domains: fault drills on a throwaway branch of your own server, Claude Code drills, one gap from the guide built, and a pace drill | ✅ Ready to build |
-| 24 | [`step-24-timed-practice/`](step-24-timed-practice/) | Timed practice and booking: the sample exam's readiness gate, two fixed 70-question mocks, and a booking decision | ✅ Ready to build |
+| Step | Directory | Topic | Instructions | Practice |
+| --- | --- | --- | --- | --- |
+| 0 | [`step-00-readiness-check/`](step-00-readiness-check/) | Are you ready? Readiness check: seven short tests, with book sections for any you don't pass. Not graded | ✅ Ready to build | None |
+| 1 | [`step-01-hello-world/`](step-01-hello-world/) | Hello world: a minimal remote MCP server on Cloudflare | ✅ Ready to build | [Quiz 1](https://panaversity.github.io/learn-mcp/practice/step-01.html) |
+| 2 | [`step-02-tool-design/`](step-02-tool-design/) | Designing good tools | ✅ Ready to build | [Quiz 2](https://panaversity.github.io/learn-mcp/practice/step-02.html) |
+| 3 | [`step-03-resources-and-prompts/`](step-03-resources-and-prompts/) | Resources and prompts: the other two MCP primitives, and when to use each instead of a tool | ✅ Ready to build | [Quiz 3](https://panaversity.github.io/learn-mcp/practice/step-03.html) |
+| 4 | [`step-04-auth/`](step-04-auth/) | Adding authorization with Better Auth and D1: sign-in, companies (tenants) and roles | ✅ Ready to build | [Quiz 4](https://panaversity.github.io/learn-mcp/practice/step-04.html) |
+| 5 | [`step-05-relational-databases/`](step-05-relational-databases/) | Relational databases with Neon: the server connects to Neon, and you design its sales schema through the first three normal forms, with read-only tools over it | ✅ Ready to build | [Quiz 5](https://panaversity.github.io/learn-mcp/practice/step-05.html) |
+| 6 | [`step-06-neon-production/`](step-06-neon-production/) | Production data tools on Neon: Hyperdrive, paginated and transactional tools, and row-level security | ✅ Ready to build | [Quiz 6](https://panaversity.github.io/learn-mcp/practice/step-06.html) |
+| 7 | [`step-07-multi-tenancy/`](step-07-multi-tenancy/) | Multi-tenant MCP servers and databases: isolation models, tenant context in every call, shared and dedicated databases, and cross-tenant tests | ✅ Ready to build | [Quiz 7](https://panaversity.github.io/learn-mcp/practice/step-07.html) |
+| 8 | [`step-08-semantic-search-pgvector/`](step-08-semantic-search-pgvector/) | Search by meaning with pgvector: tenant-scoped retrieval on Neon, answers that cite or abstain, and a question set in CI | ✅ Ready to build | [Quiz 8](https://panaversity.github.io/learn-mcp/practice/step-08.html) |
+| 9 | [`step-09-generative-ui-mcp-apps/`](step-09-generative-ui-mcp-apps/) | Generative UI with MCP Apps: fixed React widgets that tools return, with the model selecting which one to show | ✅ Ready to build | [Quiz 9](https://panaversity.github.io/learn-mcp/practice/step-09.html) |
+| 10 | [`step-10-skills-over-mcp/`](step-10-skills-over-mcp/) | Skills over MCP: a shared playbook plus skills built for each company, served from your signed-in server | ✅ Ready to build | [Quiz 10](https://panaversity.github.io/learn-mcp/practice/step-10.html) |
+| 11 | [`step-11-durable-objects/`](step-11-durable-objects/) | Per-user state with Durable Objects: draft orders and rate limits that stay consistent | ✅ Ready to build | [Quiz 11](https://panaversity.github.io/learn-mcp/practice/step-11.html) |
+| 12 | [`step-12-queues/`](step-12-queues/) | Background work with Queues: bulk imports processed in batches, with retries | ✅ Ready to build | [Quiz 12](https://panaversity.github.io/learn-mcp/practice/step-12.html) |
+| 13 | [`step-13-cloudflare-workflows/`](step-13-cloudflare-workflows/) | Durable jobs with Cloudflare Workflows: multi-step, retryable work that a tool starts and the model checks on | ✅ Ready to build | [Quiz 13](https://panaversity.github.io/learn-mcp/practice/step-13.html) |
+| 14 | [`step-14-tasks/`](step-14-tasks/) | Long-running work with Tasks | ✅ Ready to build | [Quiz 14](https://panaversity.github.io/learn-mcp/practice/step-14.html) |
+| 15 | [`step-15-events/`](step-15-events/) | Events | ✅ Ready to build | [Quiz 15](https://panaversity.github.io/learn-mcp/practice/step-15.html) |
+| 16 | [`step-16-security-hardening/`](step-16-security-hardening/) | Security hardening: threat model, token audience, least-privilege tools, elicitation confirmations, prompt injection, secrets and audit | ✅ Ready to build | [Quiz 16](https://panaversity.github.io/learn-mcp/practice/step-16.html) |
+| 17 | [`step-17-testing-and-observability/`](step-17-testing-and-observability/) | Testing, evals and observability: tests in the Workers runtime, a tool-selection eval set, logs and traces, and [verification](docs/agentic-app-verification.md) of the running app and its business answers | ✅ Ready to build | [Quiz 17](https://panaversity.github.io/learn-mcp/practice/step-17.html) |
+| 18 | [`step-18-deploy-and-test/`](step-18-deploy-and-test/) | Deploying and testing on claude.ai, Claude Desktop and ChatGPT | ✅ Ready to build | [Quiz 18](https://panaversity.github.io/learn-mcp/practice/step-18.html) |
+| 19 | [`step-19-generative-ui-dashboard/`](step-19-generative-ui-dashboard/) | Generative UI: an intent-driven dashboard, where the model composes a screen from approved widgets and fills it with Neon data | ✅ Ready to build | [Quiz 19](https://panaversity.github.io/learn-mcp/practice/step-19.html) |
+| 20 | [`step-20-billing-and-distribution/`](step-20-billing-and-distribution/) | Billing and distribution: Stripe plans, usage limits on every call, and listing in Claude's and ChatGPT's directories | ✅ Ready to build | [Quiz 20](https://panaversity.github.io/learn-mcp/practice/step-20.html) |
+| 21 | [`step-21-capstone-mcp-app/`](step-21-capstone-mcp-app/) | Capstone: a complete, client-ready MCP app (Stockroom, or your own client) built from the bootcamp's core plus the extras the client needs | ✅ Ready to build | [Quiz 21](https://panaversity.github.io/learn-mcp/practice/step-21.html) |
+| 22 | [`step-22-know-the-exam/`](step-22-know-the-exam/) | Know the exam: the Connector Exam and CCDV-F, the blueprint mapped to your fork, a TypeScript scorer for the practice questions, and a first timed sitting of the book's Connector sample exam | ✅ Ready to build | [Quiz 22](https://panaversity.github.io/learn-mcp/practice/step-22.html) |
+| 23 | [`step-23-revise-weak-domains/`](step-23-revise-weak-domains/) | Revise your weak domains: fault drills on a throwaway branch of your own server, Claude Code drills, one gap from the guide built, and a pace drill | ✅ Ready to build | [Quiz 23](https://panaversity.github.io/learn-mcp/practice/step-23.html) |
+| 24 | [`step-24-timed-practice/`](step-24-timed-practice/) | Timed practice and booking: the sample exam's readiness gate, two fixed 70-question mocks, and a booking decision | ✅ Ready to build | [Quiz 24](https://panaversity.github.io/learn-mcp/practice/step-24.html) |
+
+The **Practice** column opens each step's practice questions on their own page, where a case stays on the screen beside its questions. Answer them after you finish the step. The two mocks, [Mock A](https://panaversity.github.io/learn-mcp/practice/mock-a.html) and [Mock B](https://panaversity.github.io/learn-mcp/practice/mock-b.html), wait until step 24.
 
 ### Milestones and pacing
 
@@ -464,7 +489,7 @@ Most AI courses teach you to build agents. *The AI Agent Factory* teaches you to
 
 **Going further on track 3, and joining tracks 2 and 3:** bootcamp 5 makes the Academy's worker ambient and free of any one model, bootcamp 6 shows that a worker on Claude runtimes and one on an open stack are mostly the same bricks, and bootcamp 7 takes it into the physical world. You are on track 1.
 
-**Where you came from and where you go next.** Most learners arrive from bootcamp 1, [Put AI Workers to Work](https://github.com/panaversity/learn-ai-at-work), after PCAO-F. Next comes bootcamp 3, [Build and Sell Self Improving AI Workers](https://github.com/panaversity/learn-self-improving-workers), where you build the AI Worker that uses the MCP server you built here.
+**Where you came from and where you go next.** Most learners arrive from bootcamp 1, [Put AI Workers to Work](https://github.com/panaversity/learn-ai-at-work), after PCAO-F. Next comes bootcamp 3, [Build and Sell Self Improving AI Workers](https://github.com/panaversity/learn-self-improving-workers), where you build the AI Worker that uses the MCP server you built here. This bootcamp is stage 2 of 4, MCP App Developer. See the whole climb in the book's [AI-Native Engineer Roadmap](https://agentfactory.panaversity.org/fde-2027-master-plan/#the-ai-native-engineer-roadmap).
 
 ## License
 
