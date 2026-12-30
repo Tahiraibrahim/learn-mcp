@@ -1,0 +1,276 @@
+{
+  "version": "1.0.0",
+  "description": "30 realistic Stockroom sales manager and staff prompts for evaluating MCP tool selection, argument shaping, and widget triggering.",
+  "prompts": [
+    {
+      "id": "eval-01",
+      "role": "manager",
+      "readOnly": true,
+      "prompt": "Show me our recent orders from December 2025 in a table so I can check their statuses.",
+      "expectedTool": "list_orders",
+      "expectedArgs": { "startDate": "2025-12-01", "endDate": "2025-12-31" },
+      "expectedWidget": "ui://stockroom/orders-table"
+    },
+    {
+      "id": "eval-02",
+      "role": "manager",
+      "readOnly": true,
+      "prompt": "Plot a monthly sales chart of our non-cancelled revenue so I can see how 2025 trended.",
+      "expectedTool": "get_sales_summary",
+      "expectedArgs": { "groupBy": "month" },
+      "expectedWidget": "ui://stockroom/sales-chart"
+    },
+    {
+      "id": "eval-03",
+      "role": "manager",
+      "readOnly": true,
+      "prompt": "Chart our top-selling products by revenue.",
+      "expectedTool": "get_sales_summary",
+      "expectedArgs": { "groupBy": "product" },
+      "expectedWidget": "ui://stockroom/sales-chart"
+    },
+    {
+      "id": "eval-04",
+      "role": "staff",
+      "readOnly": true,
+      "prompt": "I want to place a new order for a customer—open the order entry form so I can pick the items.",
+      "expectedTool": "open_order_form",
+      "expectedArgs": {},
+      "expectedWidget": "ui://stockroom/order-form"
+    },
+    {
+      "id": "eval-05",
+      "role": "staff",
+      "readOnly": false,
+      "prompt": "Create a processing order for customer cust_001 with 5 units of product prod_chai_bulk dated 2025-12-29.",
+      "expectedTool": "create_order",
+      "expectedArgs": { "customerId": "cust_001", "orderDate": "2025-12-29", "status": "processing" },
+      "expectedWidget": "ui://stockroom/order-form"
+    },
+    {
+      "id": "eval-06",
+      "role": "staff",
+      "readOnly": true,
+      "prompt": "Look up full details and line items for order ord_2025_030.",
+      "expectedTool": "get_order",
+      "expectedArgs": { "orderId": "ord_2025_030" },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-07",
+      "role": "staff",
+      "readOnly": true,
+      "prompt": "List our customers so I can verify Karachi Foods Mart's city and customer ID.",
+      "expectedTool": "list_customers",
+      "expectedArgs": {},
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-08",
+      "role": "manager",
+      "readOnly": true,
+      "prompt": "Which categories brought in the most revenue across our normalized sales tables?",
+      "expectedTool": "answer_business_question",
+      "expectedArgs": { "question": "revenue_by_category" },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-09",
+      "role": "manager",
+      "readOnly": true,
+      "prompt": "Show our average order value and order status breakdown.",
+      "expectedTool": "answer_business_question",
+      "expectedArgs": { "question": "average_order_value" },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-10",
+      "role": "manager",
+      "readOnly": true,
+      "prompt": "Show how our flat spreadsheet differs from the 3NF tables on customer city conflicts.",
+      "expectedTool": "compare_designs",
+      "expectedArgs": { "scenario": "customer_city_conflicts" },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-11",
+      "role": "manager",
+      "readOnly": true,
+      "prompt": "Inspect the normalized 3NF database tables, foreign keys, and current row counts for our company.",
+      "expectedTool": "describe_schema",
+      "expectedArgs": {},
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-12",
+      "role": "staff",
+      "readOnly": true,
+      "prompt": "What is our company policy on bulk volume discounts and credit terms?",
+      "expectedTool": "search_sales_policy",
+      "expectedArgs": {},
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-13",
+      "role": "staff",
+      "readOnly": true,
+      "prompt": "Find products in our catalog suitable for cleaning and surface sanitizing.",
+      "expectedTool": "find_products",
+      "expectedArgs": {},
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-14",
+      "role": "staff",
+      "readOnly": true,
+      "prompt": "Look up product SKU Chai-24 or search for Assam black tea in our catalog.",
+      "expectedTool": "find_products",
+      "expectedArgs": {},
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-15",
+      "role": "manager",
+      "readOnly": false,
+      "prompt": "Replace our shipping_policy policy document titled 'Shipping SLA' with new 48-hour dispatch terms.",
+      "expectedTool": "add_policy_document",
+      "expectedArgs": { "documentId": "shipping_policy" },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-16",
+      "role": "staff",
+      "readOnly": false,
+      "prompt": "Add 4 units of prod_basmati_25kg for cust_002 to my saved draft order without submitting yet.",
+      "expectedTool": "add_to_draft",
+      "expectedArgs": { "customerId": "cust_002", "productId": "prod_basmati_25kg", "quantity": 4 },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-17",
+      "role": "staff",
+      "readOnly": true,
+      "prompt": "What is currently in my draft order?",
+      "expectedTool": "view_draft",
+      "expectedArgs": {},
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-18",
+      "role": "staff",
+      "readOnly": false,
+      "prompt": "Discard and clear my current draft order.",
+      "expectedTool": "clear_draft",
+      "expectedArgs": {},
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-19",
+      "role": "staff",
+      "readOnly": false,
+      "prompt": "Submit my saved draft order into Neon now.",
+      "expectedTool": "submit_draft",
+      "expectedArgs": {},
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-20",
+      "role": "staff",
+      "readOnly": false,
+      "prompt": "Bulk import these CSV orders in the background: customer_id,product_id,quantity\\ncust_001,prod_chai_bulk,3",
+      "expectedTool": "bulk_import_orders",
+      "expectedArgs": {},
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-21",
+      "role": "staff",
+      "readOnly": true,
+      "prompt": "Check the progress and failed rows of bulk import imp_demo_123.",
+      "expectedTool": "get_import_status",
+      "expectedArgs": { "importId": "imp_demo_123" },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-22",
+      "role": "manager",
+      "readOnly": false,
+      "prompt": "Generate a sales report task for 2025-01-01 to 2025-12-31 and show the task status view.",
+      "expectedTool": "generate_sales_report",
+      "expectedArgs": { "periodStart": "2025-01-01", "periodEnd": "2025-12-31" },
+      "expectedWidget": "ui://stockroom/task-status"
+    },
+    {
+      "id": "eval-23",
+      "role": "manager",
+      "readOnly": true,
+      "prompt": "Check the status of sales report rep_demo_001.",
+      "expectedTool": "get_report_status",
+      "expectedArgs": { "reportId": "rep_demo_001" },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-24",
+      "role": "manager",
+      "readOnly": false,
+      "prompt": "Approve and publish waiting sales report rep_demo_001.",
+      "expectedTool": "approve_report",
+      "expectedArgs": { "reportId": "rep_demo_001" },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-25",
+      "role": "manager",
+      "readOnly": true,
+      "prompt": "What currency, fiscal year start month, and sales threshold are configured for our company?",
+      "expectedTool": "get_company_settings",
+      "expectedArgs": {},
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-26",
+      "role": "manager",
+      "readOnly": false,
+      "prompt": "Update our company settings to PKR currency, fiscal year starting month 7, and a 5000 sales threshold.",
+      "expectedTool": "update_company_settings",
+      "expectedArgs": { "currency": "PKR", "fiscalYearStartMonth": 7, "salesThreshold": 5000 },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-27",
+      "role": "manager",
+      "readOnly": true,
+      "prompt": "Who are the current members and roles in our company?",
+      "expectedTool": "list_company_members",
+      "expectedArgs": {},
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-28",
+      "role": "manager",
+      "readOnly": false,
+      "prompt": "Invite sara@example.com to our company as a member.",
+      "expectedTool": "invite_member",
+      "expectedArgs": { "email": "sara@example.com", "role": "member" },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-29",
+      "role": "manager",
+      "readOnly": false,
+      "prompt": "Remove teammate oldstaff@example.com from our company.",
+      "expectedTool": "remove_member",
+      "expectedArgs": { "email": "oldstaff@example.com" },
+      "expectedWidget": null
+    },
+    {
+      "id": "eval-30",
+      "role": "staff",
+      "readOnly": true,
+      "prompt": "What recent order.created or sales.threshold_reached events happened for our company?",
+      "expectedTool": "list_recent_events",
+      "expectedArgs": {},
+      "expectedWidget": null
+    }
+  ]
+}
