@@ -1,0 +1,151 @@
+name: Step 18 CI, Staging Eval Gate & Production Deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-ci.yml"
+  pull_request:
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-ci.yml"
+
+jobs:
+  verify:
+    name: Verify (Typecheck, Architecture, Tests, Retrieval & Oracle)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck Worker & Widgets
+        run: npm run typecheck
+
+      - name: Check tenant org_id SQL query filters
+        run: npm run db:check-queries
+
+      - name: Enforce ARCHITECTURE.md boundaries
+        run: bash scripts/check-architecture.sh
+
+      - name: Run Workers runtime tests & cross-tenant suite
+        run: npm test
+
+      - name: Run deterministic retrieval eval & oracle self-test
+        env:
+          EMBEDDER_MODE: deterministic
+        run: |
+          npm run eval:retrieval
+          npm run verify:oracle
+
+  deploy-staging:
+    name: Build Once, Deploy Staging & Run Eval Gate
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build staging and production bundles once for this commit
+        run: |
+          npm run build:staging
+          mkdir -p .ci-artifacts/staging .ci-artifacts/production
+          cp -R dist/. .ci-artifacts/staging/
+          npm run build:prod
+          cp -R dist/. .ci-artifacts/production/
+
+      - name: Upload prebuilt production bundle for manual release gate
+        uses: actions/upload-artifact@v4
+        with:
+          name: step-18-production-build-${{ github.sha }}
+          path: step-18-deploy-and-test/.ci-artifacts/production
+          retention-days: 14
+
+      - name: Deploy prebuilt staging Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "SKIPPED staging deploy: CLOUDFLARE_API_TOKEN secret is not configured yet."
+            exit 0
+          fi
+          rm -rf dist && mkdir -p dist && cp -R .ci-artifacts/staging/. dist/
+          npx cf deploy --prebuilt --mode staging
+
+      - name: Run staging automated eval gate
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_MCP_URL: https://learn-mcp-step-18-staging.tahiraibrahim2.workers.dev/mcp
+          EVAL_AUTH_TOKEN: ${{ secrets.EVAL_STAGING_AUTH_TOKEN }}
+          EVAL_MIN_PASS_RATE: "1.0"
+        run: npm run evals
+
+  deploy-production:
+    name: Deploy Approved Production Build (Manual Gate)
+    needs: deploy-staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download approved prebuilt production bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: step-18-production-build-${{ github.sha }}
+          path: step-18-deploy-and-test/dist
+
+      - name: Deploy prebuilt production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "SKIPPED production deploy: CLOUDFLARE_API_TOKEN secret is not configured yet."
+            exit 0
+          fi
+          npx cf deploy --prebuilt --mode production
